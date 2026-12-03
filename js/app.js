@@ -1,4 +1,4 @@
-// Ponto de entrada da aplicacao (Fase 1: Login, area logada e teste do Firestore)
+// Ponto de entrada da aplicacao (Fase 2: MVP Manual - Nucleo de Dados)
 import {
   loginComGoogle,
   logout,
@@ -6,79 +6,110 @@ import {
   traduzirErroAuth
 } from "./auth.js";
 import {
-  testarEscritaPreferencias,
-  testarLeituraPreferencias,
+  atualizarItemEstudo,
+  atualizarSemestre,
+  carregarDadosUsuario,
+  criarItemEstudo,
+  criarLogEstudo,
+  criarSemestre,
+  excluirItemEstudo,
+  excluirLogEstudo,
+  salvarPreferencias,
   traduzirErroFirestore
 } from "./db.js";
+import {
+  adicionarModulo,
+  adicionarTema,
+  alternarModulo,
+  alternarTema,
+  editarModulo,
+  editarTema,
+  excluirModulo,
+  excluirTema,
+  horasMinutosParaTotalMinutos
+} from "./logic.js";
+import { renderizarDashboard } from "./ui-dashboard.js";
+import { renderizarDetalhe } from "./ui-detail.js";
+import {
+  abrirModalEditarDataFim,
+  abrirModalHistoricoSemestres,
+  abrirModalItem,
+  abrirModalNovoSemestre,
+  abrirModalRegistrarHoras
+} from "./ui-modals.js";
 
-// Elementos de tela
+// --- Referencias de DOM fixas ---
 const telaCarregando = document.getElementById("screen-loading");
 const telaLogin = document.getElementById("screen-login");
 const telaApp = document.getElementById("screen-app");
 
-// Elementos de autenticacao
 const btnLoginGoogle = document.getElementById("btn-login-google");
 const loginFeedback = document.getElementById("login-feedback");
 const btnLogout = document.getElementById("btn-logout");
+const btnGlobalLogHours = document.getElementById("btn-global-log-hours");
 
-// Informacoes do usuario logado
 const userAvatar = document.getElementById("user-avatar");
 const userName = document.getElementById("user-name");
 const userEmail = document.getElementById("user-email");
 
-// Elementos de teste de conexao com Firestore
-const btnTestWrite = document.getElementById("btn-test-write");
-const btnTestRead = document.getElementById("btn-test-read");
-const dbFeedback = document.getElementById("db-feedback");
-const dbOutput = document.getElementById("db-output");
+const tabButtons = document.querySelectorAll("[data-tab]");
+const appView = document.getElementById("app-view");
+const appBanner = document.getElementById("app-banner");
 
-let usuarioAtual = null;
+// --- Estado central da aplicacao ---
+const state = {
+  user: null,
+  preferences: { activeSemesterId: null, ultimoBackupEm: null },
+  semesters: [],
+  studyItems: [],
+  studyLogs: [],
+  activeTab: "faculdade",
+  currentView: "dashboard",
+  selectedItemId: null,
+  selectedCourseYear: new Date().getFullYear(),
+  courseStatusFilter: "todos",
+  expandedThemeIds: new Set()
+};
 
-/**
- * Alterna qual tela principal esta visivel.
- */
+let bannerTimeoutId = null;
+
+// --- Helpers de interface ---
+
 function mostrarTela(telaAtiva) {
   telaCarregando.hidden = telaAtiva !== "loading";
   telaLogin.hidden = telaAtiva !== "login";
   telaApp.hidden = telaAtiva !== "app";
 }
 
-/**
- * Exibe uma mensagem de status (sucesso, erro ou informacao) em um elemento de feedback.
- */
-function exibirFeedback(elemento, tipo, mensagem) {
-  elemento.textContent = mensagem;
-  elemento.className = `alert alert-${tipo}`;
-  elemento.hidden = false;
+function exibirBanner(tipo, mensagem) {
+  clearTimeout(bannerTimeoutId);
+  appBanner.textContent = mensagem;
+  appBanner.className = `alert alert-${tipo}`;
+  appBanner.hidden = false;
+
+  if (tipo !== "error") {
+    bannerTimeoutId = setTimeout(() => {
+      appBanner.hidden = true;
+    }, 4500);
+  }
 }
 
-function limparFeedback(elemento) {
-  elemento.textContent = "";
-  elemento.className = "alert";
-  elemento.hidden = true;
+function limparBanner() {
+  clearTimeout(bannerTimeoutId);
+  appBanner.hidden = true;
+  appBanner.textContent = "";
 }
 
-/**
- * Formata objetos (incluindo Timestamps do Firestore) para exibicao legivel em JSON.
- */
-function formatarDadosParaExibicao(dados) {
-  return JSON.stringify(
-    dados,
-    (_chave, valor) => {
-      if (valor && typeof valor.toDate === "function") {
-        return valor.toDate().toLocaleString("pt-BR");
-      }
-      return valor;
-    },
-    2
-  );
+function atualizarAbasUI() {
+  tabButtons.forEach((btn) => {
+    const ativa = btn.dataset.tab === state.activeTab;
+    btn.classList.toggle("active", ativa);
+    btn.setAttribute("aria-current", ativa ? "page" : "false");
+  });
 }
 
-/**
- * Atualiza a interface da area logada com os dados do usuario.
- */
 function preencherDadosUsuario(user) {
-  userName.textContent = user.displayName || "Usuario autenticado";
+  userName.textContent = user.displayName || "Usuario";
   userEmail.textContent = user.email || "";
 
   if (user.photoURL) {
@@ -90,99 +121,666 @@ function preencherDadosUsuario(user) {
   }
 }
 
-// Evento: Login com Google
+function renderizar() {
+  atualizarAbasUI();
+  if (state.currentView === "detail" && state.selectedItemId) {
+    renderizarDetalhe(appView, state);
+  } else {
+    state.currentView = "dashboard";
+    renderizarDashboard(appView, state);
+  }
+}
+
+function obterSemestreAtivo() {
+  return state.semesters.find((s) => s.id === state.preferences.activeSemesterId) || null;
+}
+
+function obterItemSelecionado() {
+  return state.studyItems.find((i) => i.id === state.selectedItemId) || null;
+}
+
+// --- Acoes de negocio com persistencia no Firestore ---
+
+async function carregarEstadoInicial(uid) {
+  appView.innerHTML = `
+    <section class="card text-center">
+      <div class="spinner" aria-hidden="true"></div>
+      <p class="text-muted">Carregando seus dados de estudo...</p>
+    </section>
+  `;
+
+  try {
+    const dados = await carregarDadosUsuario(uid);
+    state.preferences = dados.preferences;
+    state.semesters = dados.semesters;
+    state.studyItems = dados.studyItems;
+    state.studyLogs = dados.studyLogs;
+
+    // Se houver semestre marcado como ativo mas sem preferences.activeSemesterId, sincroniza
+    if (!state.preferences.activeSemesterId) {
+      const ativo = state.semesters.find((s) => s.status === "ativo");
+      if (ativo) {
+        state.preferences.activeSemesterId = ativo.id;
+        await salvarPreferencias(uid, { activeSemesterId: ativo.id });
+      }
+    }
+
+    renderizar();
+  } catch (erro) {
+    exibirBanner("error", traduzirErroFirestore(erro));
+    appView.innerHTML = "";
+  }
+}
+
+async function handleCriarSemestre({ nome, dataInicio, dataFim }) {
+  const uid = state.user.uid;
+  const anterior = obterSemestreAtivo();
+
+  // Arquiva o semestre ativo anterior, se existir
+  if (anterior) {
+    await atualizarSemestre(uid, anterior.id, { status: "arquivado" });
+    anterior.status = "arquivado";
+  }
+
+  const novoSemestre = await criarSemestre(uid, {
+    nome,
+    dataInicio,
+    dataFim,
+    status: "ativo"
+  });
+
+  await salvarPreferencias(uid, { activeSemesterId: novoSemestre.id });
+  state.semesters.push(novoSemestre);
+  state.preferences.activeSemesterId = novoSemestre.id;
+
+  renderizar();
+  exibirBanner("success", `Semestre "${novoSemestre.nome}" criado e definido como ativo.`);
+}
+
+async function handleEditarDataFimSemestre(novaDataFim) {
+  const uid = state.user.uid;
+  const ativo = obterSemestreAtivo();
+  if (!ativo) return;
+
+  await atualizarSemestre(uid, ativo.id, { dataFim: novaDataFim });
+  ativo.dataFim = novaDataFim;
+
+  renderizar();
+  exibirBanner("success", "Data final do semestre atualizada.");
+}
+
+async function handleArquivarSemestreAtual() {
+  const uid = state.user.uid;
+  const ativo = obterSemestreAtivo();
+  if (!ativo) return;
+
+  const confirmou = window.confirm(
+    `Arquivar o semestre "${ativo.nome}"? Suas disciplinas e horas continuarao disponiveis no Historico Arquivado.`
+  );
+  if (!confirmou) return;
+
+  try {
+    await atualizarSemestre(uid, ativo.id, { status: "arquivado" });
+    await salvarPreferencias(uid, { activeSemesterId: null });
+    ativo.status = "arquivado";
+    state.preferences.activeSemesterId = null;
+
+    renderizar();
+    exibirBanner("info", `Semestre "${ativo.nome}" movido para o Historico Arquivado.`);
+  } catch (erro) {
+    exibirBanner("error", traduzirErroFirestore(erro));
+  }
+}
+
+async function handleAtivarSemestre(semesterId) {
+  const uid = state.user.uid;
+  const alvo = state.semesters.find((s) => s.id === semesterId);
+  if (!alvo) return;
+
+  try {
+    const anterior = obterSemestreAtivo();
+    if (anterior && anterior.id !== alvo.id) {
+      await atualizarSemestre(uid, anterior.id, { status: "arquivado" });
+      anterior.status = "arquivado";
+    }
+
+    await atualizarSemestre(uid, alvo.id, { status: "ativo" });
+    await salvarPreferencias(uid, { activeSemesterId: alvo.id });
+    alvo.status = "ativo";
+    state.preferences.activeSemesterId = alvo.id;
+    state.activeTab = "faculdade";
+    state.currentView = "dashboard";
+
+    renderizar();
+    exibirBanner("success", `Semestre "${alvo.nome}" reativado.`);
+  } catch (erro) {
+    exibirBanner("error", traduzirErroFirestore(erro));
+  }
+}
+
+async function handleCriarItem(tipo, titulo) {
+  const uid = state.user.uid;
+  const semesterId = tipo === "faculdade" ? state.preferences.activeSemesterId : null;
+
+  if (tipo === "faculdade" && !semesterId) {
+    throw new Error("Crie ou ative um semestre antes de adicionar disciplinas.");
+  }
+
+  const novoItem = await criarItemEstudo(uid, { tipo, titulo, semesterId });
+  state.studyItems.push(novoItem);
+
+  renderizar();
+  exibirBanner(
+    "success",
+    `${tipo === "curso" ? "Curso" : "Disciplina"} "${novoItem.titulo}" criado(a) com sucesso.`
+  );
+}
+
+async function handleRenomearItem(itemId, novoTitulo) {
+  const uid = state.user.uid;
+  const item = state.studyItems.find((i) => i.id === itemId);
+  if (!item) return;
+
+  await atualizarItemEstudo(uid, item.id, { titulo: novoTitulo });
+  item.titulo = novoTitulo;
+
+  renderizar();
+  exibirBanner("success", "Nome atualizado com sucesso.");
+}
+
+async function handleAlternarStatusItem(itemId) {
+  const uid = state.user.uid;
+  const item = state.studyItems.find((i) => i.id === itemId);
+  if (!item) return;
+
+  const novoStatus = item.status === "finalizado" ? "em_andamento" : "finalizado";
+  try {
+    await atualizarItemEstudo(uid, item.id, { status: novoStatus });
+    item.status = novoStatus;
+    renderizar();
+    exibirBanner(
+      "success",
+      novoStatus === "finalizado"
+        ? `"${item.titulo}" marcado como Finalizado.`
+        : `"${item.titulo}" reaberto para Em andamento.`
+    );
+  } catch (erro) {
+    exibirBanner("error", traduzirErroFirestore(erro));
+  }
+}
+
+async function handleExcluirItem(itemId) {
+  const uid = state.user.uid;
+  const item = state.studyItems.find((i) => i.id === itemId);
+  if (!item) return;
+
+  const confirmou = window.confirm(
+    `Excluir "${item.titulo}" e todos os seus temas/modulos? Os registros de horas vinculados tambem serao removidos.`
+  );
+  if (!confirmou) return;
+
+  try {
+    await excluirItemEstudo(uid, item.id);
+
+    // Remove tambem logs vinculados para manter totais consistentes
+    const logsVinculados = state.studyLogs.filter((l) => l.itemId === item.id);
+    await Promise.all(logsVinculados.map((l) => excluirLogEstudo(uid, l.id)));
+
+    state.studyItems = state.studyItems.filter((i) => i.id !== item.id);
+    state.studyLogs = state.studyLogs.filter((l) => l.itemId !== item.id);
+    state.selectedItemId = null;
+    state.currentView = "dashboard";
+
+    renderizar();
+    exibirBanner("info", `"${item.titulo}" foi excluido.`);
+  } catch (erro) {
+    exibirBanner("error", traduzirErroFirestore(erro));
+  }
+}
+
+async function persistirAlteracaoTemas(item, resultado) {
+  const uid = state.user.uid;
+  const statusAnterior = item.status;
+
+  await atualizarItemEstudo(uid, item.id, {
+    temas: resultado.temas,
+    status: resultado.status
+  });
+
+  item.temas = resultado.temas;
+  item.status = resultado.status;
+  renderizar();
+
+  if (statusAnterior === "finalizado" && resultado.status === "em_andamento") {
+    exibirBanner(
+      "info",
+      `"${item.titulo}" voltou automaticamente para Em andamento.`
+    );
+  }
+}
+
+async function handleRegistrarHoras({ tipo, itemId, data, horas, minutos }) {
+  const uid = state.user.uid;
+  const item = state.studyItems.find((i) => i.id === itemId);
+  if (!item) {
+    throw new Error("Item de estudo nao encontrado.");
+  }
+
+  const duracaoMinutos = horasMinutosParaTotalMinutos(horas, minutos);
+  const ano = Number(data.slice(0, 4));
+  const semesterId = tipo === "faculdade" ? item.semesterId : null;
+
+  const novoLog = await criarLogEstudo(uid, {
+    tipo,
+    itemId,
+    semesterId,
+    ano,
+    data,
+    duracaoMinutos
+  });
+
+  state.studyLogs.push(novoLog);
+
+  // Se registrou horas em curso de outro ano, mantem o ano visivel ou atualiza se for o mesmo
+  renderizar();
+  exibirBanner(
+    "success",
+    `Bloco de ${horas}h ${minutos}m registrado em "${item.titulo}".`
+  );
+}
+
+async function handleExcluirLog(logId) {
+  const uid = state.user.uid;
+  const confirmou = window.confirm("Deseja excluir este registro de horas?");
+  if (!confirmou) return;
+
+  try {
+    await excluirLogEstudo(uid, logId);
+    state.studyLogs = state.studyLogs.filter((l) => l.id !== logId);
+    renderizar();
+    exibirBanner("info", "Registro de horas excluido.");
+  } catch (erro) {
+    exibirBanner("error", traduzirErroFirestore(erro));
+  }
+}
+
+function abrirFluxoRegistrarHoras(tipoPreferido, itemIdPreferido = null) {
+  const tipo = tipoPreferido || (state.activeTab === "cursos" ? "curso" : "faculdade");
+  abrirModalRegistrarHoras({
+    state,
+    tipoInicial: tipo,
+    itemIdInicial: itemIdPreferido,
+    onSubmit: handleRegistrarHoras
+  });
+}
+
+// --- Eventos de Autenticacao e Navegacao Principal ---
+
 btnLoginGoogle.addEventListener("click", async () => {
-  limparFeedback(loginFeedback);
+  loginFeedback.hidden = true;
   btnLoginGoogle.disabled = true;
 
   try {
     await loginComGoogle();
   } catch (erro) {
-    exibirFeedback(loginFeedback, "error", traduzirErroAuth(erro));
+    loginFeedback.textContent = traduzirErroAuth(erro);
+    loginFeedback.className = "alert alert-error";
+    loginFeedback.hidden = false;
   } finally {
     btnLoginGoogle.disabled = false;
   }
 });
 
-// Evento: Sair
 btnLogout.addEventListener("click", async () => {
   btnLogout.disabled = true;
-
   try {
     await logout();
   } catch (erro) {
-    exibirFeedback(dbFeedback, "error", `Erro ao sair: ${erro.message}`);
+    exibirBanner("error", `Erro ao sair: ${erro.message}`);
   } finally {
     btnLogout.disabled = false;
   }
 });
 
-// Evento: Testar escrita em users/{uid}/settings/preferences
-btnTestWrite.addEventListener("click", async () => {
-  if (!usuarioAtual) return;
+btnGlobalLogHours.addEventListener("click", () => {
+  const itemAtual = state.currentView === "detail" ? obterItemSelecionado() : null;
+  abrirFluxoRegistrarHoras(
+    itemAtual ? itemAtual.tipo : undefined,
+    itemAtual ? itemAtual.id : null
+  );
+});
 
-  limparFeedback(dbFeedback);
-  btnTestWrite.disabled = true;
+tabButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.activeTab = btn.dataset.tab;
+    state.currentView = "dashboard";
+    state.selectedItemId = null;
+    limparBanner();
+    renderizar();
+  });
+});
 
-  try {
-    const caminho = await testarEscritaPreferencias(usuarioAtual.uid);
-    exibirFeedback(
-      dbFeedback,
-      "success",
-      `Escrita realizada com sucesso em "${caminho}". Agora clique em "Testar Leitura" para conferir os dados salvos.`
-    );
-  } catch (erro) {
-    exibirFeedback(dbFeedback, "error", traduzirErroFirestore(erro));
-  } finally {
-    btnTestWrite.disabled = false;
+// --- Delegacao de eventos na area dinamica (#app-view) ---
+
+appView.addEventListener("click", async (event) => {
+  const actionEl = event.target.closest("[data-action]");
+  if (!actionEl) return;
+
+  const action = actionEl.dataset.action;
+
+  // Evita conflito quando clica em botoes/checkboxes dentro do <summary> do acordeao
+  if (
+    action === "toggle-theme" ||
+    action === "edit-theme" ||
+    action === "delete-theme"
+  ) {
+    event.stopPropagation();
+  }
+
+  switch (action) {
+    case "open-item": {
+      state.selectedItemId = actionEl.dataset.itemId;
+      state.currentView = "detail";
+      state.expandedThemeIds = new Set();
+      renderizar();
+      break;
+    }
+
+    case "back-to-dashboard": {
+      state.currentView = "dashboard";
+      state.selectedItemId = null;
+      renderizar();
+      break;
+    }
+
+    case "open-log-hours": {
+      abrirFluxoRegistrarHoras(actionEl.dataset.tipo, actionEl.dataset.itemId || null);
+      break;
+    }
+
+    case "open-new-semester": {
+      abrirModalNovoSemestre({
+        temSemestreAtivo: Boolean(obterSemestreAtivo()),
+        onSubmit: handleCriarSemestre
+      });
+      break;
+    }
+
+    case "open-edit-semester-end": {
+      const ativo = obterSemestreAtivo();
+      if (ativo) {
+        abrirModalEditarDataFim({
+          semester: ativo,
+          onSubmit: handleEditarDataFimSemestre
+        });
+      }
+      break;
+    }
+
+    case "archive-semester": {
+      await handleArquivarSemestreAtual();
+      break;
+    }
+
+    case "open-history": {
+      abrirModalHistoricoSemestres({
+        state,
+        onSelectItem: (itemId) => {
+          state.selectedItemId = itemId;
+          state.currentView = "detail";
+          state.expandedThemeIds = new Set();
+          renderizar();
+        },
+        onActivateSemester: handleAtivarSemestre
+      });
+      break;
+    }
+
+    case "open-new-item": {
+      const tipo = actionEl.dataset.tipo;
+      abrirModalItem({
+        tituloModal: tipo === "curso" ? "Novo Curso Complementar" : "Nova Disciplina",
+        placeholder:
+          tipo === "curso"
+            ? "Ex.: JavaScript Moderno"
+            : "Ex.: Estruturas de Dados",
+        labelBotao: tipo === "curso" ? "Criar Curso" : "Criar Disciplina",
+        onSubmit: (titulo) => handleCriarItem(tipo, titulo)
+      });
+      break;
+    }
+
+    case "filter-courses": {
+      state.courseStatusFilter = actionEl.dataset.status;
+      renderizar();
+      break;
+    }
+
+    case "toggle-item-status": {
+      await handleAlternarStatusItem(actionEl.dataset.itemId);
+      break;
+    }
+
+    case "rename-item": {
+      const item = state.studyItems.find((i) => i.id === actionEl.dataset.itemId);
+      if (!item) break;
+      abrirModalItem({
+        tituloModal: item.tipo === "curso" ? "Renomear Curso" : "Renomear Disciplina",
+        valorInicial: item.titulo,
+        labelBotao: "Salvar Nome",
+        onSubmit: (novoTitulo) => handleRenomearItem(item.id, novoTitulo)
+      });
+      break;
+    }
+
+    case "delete-item": {
+      await handleExcluirItem(actionEl.dataset.itemId);
+      break;
+    }
+
+    case "edit-theme": {
+      const item = obterItemSelecionado();
+      const temaId = actionEl.dataset.temaId;
+      const tema = item?.temas?.find((t) => t.id === temaId);
+      if (!item || !tema) break;
+
+      abrirModalItem({
+        tituloModal: "Editar Tema",
+        valorInicial: tema.titulo,
+        labelBotao: "Salvar Tema",
+        onSubmit: async (novoTitulo) => {
+          const resultado = editarTema(item, temaId, novoTitulo);
+          await persistirAlteracaoTemas(item, resultado);
+        }
+      });
+      break;
+    }
+
+    case "delete-theme": {
+      const item = obterItemSelecionado();
+      const temaId = actionEl.dataset.temaId;
+      const tema = item?.temas?.find((t) => t.id === temaId);
+      if (!item || !tema) break;
+
+      if (!window.confirm(`Excluir o tema "${tema.titulo}" e todos os seus modulos/aulas?`)) {
+        break;
+      }
+
+      try {
+        const resultado = excluirTema(item, temaId);
+        state.expandedThemeIds.delete(temaId);
+        await persistirAlteracaoTemas(item, resultado);
+      } catch (erro) {
+        exibirBanner("error", traduzirErroFirestore(erro));
+      }
+      break;
+    }
+
+    case "edit-module": {
+      const item = obterItemSelecionado();
+      const { temaId, moduloId } = actionEl.dataset;
+      const tema = item?.temas?.find((t) => t.id === temaId);
+      const modulo = tema?.modulos?.find((m) => m.id === moduloId);
+      if (!item || !modulo) break;
+
+      abrirModalItem({
+        tituloModal: item.tipo === "curso" ? "Editar Aula" : "Editar Modulo",
+        valorInicial: modulo.titulo,
+        labelBotao: "Salvar",
+        onSubmit: async (novoTitulo) => {
+          const resultado = editarModulo(item, temaId, moduloId, novoTitulo);
+          await persistirAlteracaoTemas(item, resultado);
+        }
+      });
+      break;
+    }
+
+    case "delete-module": {
+      const item = obterItemSelecionado();
+      const { temaId, moduloId } = actionEl.dataset;
+      const tema = item?.temas?.find((t) => t.id === temaId);
+      const modulo = tema?.modulos?.find((m) => m.id === moduloId);
+      if (!item || !modulo) break;
+
+      if (!window.confirm(`Excluir "${modulo.titulo}"?`)) break;
+
+      try {
+        const resultado = excluirModulo(item, temaId, moduloId);
+        await persistirAlteracaoTemas(item, resultado);
+      } catch (erro) {
+        exibirBanner("error", traduzirErroFirestore(erro));
+      }
+      break;
+    }
+
+    case "delete-log": {
+      await handleExcluirLog(actionEl.dataset.logId);
+      break;
+    }
+
+    default:
+      break;
   }
 });
 
-// Evento: Testar leitura em users/{uid}/settings/preferences
-btnTestRead.addEventListener("click", async () => {
-  if (!usuarioAtual) return;
+// Suporte a teclado (Enter / Espaco) para abrir cartoes de disciplina/curso
+appView.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  const card = event.target.closest('[data-action="open-item"]');
+  if (!card) return;
+  event.preventDefault();
+  card.click();
+});
 
-  limparFeedback(dbFeedback);
-  btnTestRead.disabled = true;
+// Eventos de mudanca (select de ano e checkboxes de modulo/tema)
+appView.addEventListener("change", async (event) => {
+  const target = event.target;
+  const action = target.dataset.action;
+
+  if (action === "change-course-year") {
+    state.selectedCourseYear = Number(target.value);
+    renderizar();
+    return;
+  }
+
+  if (action === "toggle-module") {
+    const item = obterItemSelecionado();
+    if (!item) return;
+
+    const { temaId, moduloId } = target.dataset;
+    state.expandedThemeIds.add(temaId);
+
+    try {
+      const resultado = alternarModulo(item, temaId, moduloId, target.checked);
+      await persistirAlteracaoTemas(item, resultado);
+    } catch (erro) {
+      exibirBanner("error", traduzirErroFirestore(erro));
+      renderizar();
+    }
+    return;
+  }
+
+  if (action === "toggle-theme") {
+    const item = obterItemSelecionado();
+    if (!item) return;
+
+    const { temaId } = target.dataset;
+    try {
+      const resultado = alternarTema(item, temaId, target.checked);
+      await persistirAlteracaoTemas(item, resultado);
+    } catch (erro) {
+      exibirBanner("error", traduzirErroFirestore(erro));
+      renderizar();
+    }
+  }
+});
+
+// Preserva o estado aberto/fechado de cada acordeao (<details>)
+appView.addEventListener(
+  "toggle",
+  (event) => {
+    const details = event.target;
+    if (!(details instanceof HTMLDetailsElement)) return;
+    const temaId = details.dataset.temaId;
+    if (!temaId) return;
+
+    if (details.open) {
+      state.expandedThemeIds.add(temaId);
+    } else {
+      state.expandedThemeIds.delete(temaId);
+    }
+  },
+  true
+);
+
+// Formularios inline da Tela de Detalhe (adicionar tema e adicionar modulo)
+appView.addEventListener("submit", async (event) => {
+  const form = event.target.closest("form[data-action]");
+  if (!form) return;
+  event.preventDefault();
+
+  const item = obterItemSelecionado();
+  if (!item) return;
+
+  const action = form.dataset.action;
+  const input = form.querySelector('input[name="titulo"]');
+  const titulo = input?.value.trim();
+  if (!titulo) return;
 
   try {
-    const resultado = await testarLeituraPreferencias(usuarioAtual.uid);
-
-    if (!resultado.existe) {
-      exibirFeedback(
-        dbFeedback,
-        "info",
-        `Conexao OK (${resultado.origem}), mas o documento "${resultado.caminho}" ainda nao existe. Clique em "Testar Escrita" primeiro.`
-      );
-      dbOutput.hidden = true;
-    } else {
-      exibirFeedback(
-        dbFeedback,
-        "success",
-        `Leitura realizada com sucesso em "${resultado.caminho}" (origem: ${resultado.origem}).`
-      );
-      dbOutput.textContent = formatarDadosParaExibicao(resultado.dados);
-      dbOutput.hidden = false;
+    if (action === "add-theme") {
+      const resultado = adicionarTema(item, titulo);
+      const novoTema = resultado.temas[resultado.temas.length - 1];
+      if (novoTema) {
+        state.expandedThemeIds.add(novoTema.id);
+      }
+      await persistirAlteracaoTemas(item, resultado);
+    } else if (action === "add-module") {
+      const temaId = form.dataset.temaId;
+      state.expandedThemeIds.add(temaId);
+      const resultado = adicionarModulo(item, temaId, titulo);
+      await persistirAlteracaoTemas(item, resultado);
     }
   } catch (erro) {
-    exibirFeedback(dbFeedback, "error", traduzirErroFirestore(erro));
-    dbOutput.hidden = true;
-  } finally {
-    btnTestRead.disabled = false;
+    exibirBanner("error", traduzirErroFirestore(erro));
   }
 });
 
-// Inicializacao: observa o estado da sessao no Firebase Auth
-observarSessao((user) => {
-  usuarioAtual = user;
+// --- Inicializacao da sessao ---
+observarSessao(async (user) => {
+  state.user = user;
 
   if (user) {
     preencherDadosUsuario(user);
-    limparFeedback(loginFeedback);
-    limparFeedback(dbFeedback);
-    dbOutput.hidden = true;
+    limparBanner();
     mostrarTela("app");
+    await carregarEstadoInicial(user.uid);
   } else {
+    state.semesters = [];
+    state.studyItems = [];
+    state.studyLogs = [];
+    state.selectedItemId = null;
+    state.currentView = "dashboard";
     mostrarTela("login");
   }
 });

@@ -1,54 +1,182 @@
 // Operacoes de leitura e escrita no Cloud Firestore
-// Fase 1: validacao basica de acesso ao documento users/{uid}/settings/preferences
+// Consultas simples por colecao (sem indices compostos); filtros e ordenacoes ficam no JS.
 import {
+  addDoc,
+  collection,
+  deleteDoc,
   doc,
   getDoc,
+  getDocs,
+  serverTimestamp,
   setDoc,
-  serverTimestamp
+  updateDoc
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { db } from "./firebase-config.js";
 
-/**
- * Retorna a referencia do documento de preferencias do usuario.
- * Caminho: users/{uid}/settings/preferences
- */
-function getPreferencesRef(uid) {
+// --- Referencias de caminho ---
+
+function preferencesRef(uid) {
   return doc(db, "users", uid, "settings", "preferences");
 }
 
-/**
- * Grava um registro de teste em users/{uid}/settings/preferences.
- * Usa { merge: true } para preservar campos existentes (como activeSemesterId e ultimoBackupEm).
- */
-export async function testarEscritaPreferencias(uid) {
-  const ref = getPreferencesRef(uid);
-  const payload = {
-    activeSemesterId: null,
-    ultimoBackupEm: null,
-    testeConexaoFase1: {
-      status: "ok",
-      mensagem: "Escrita validada com sucesso na Fase 1.",
-      atualizadoEm: serverTimestamp()
-    }
-  };
-
-  await setDoc(ref, payload, { merge: true });
-  return ref.path;
+function semestersCol(uid) {
+  return collection(db, "users", uid, "semesters");
 }
 
-/**
- * Le o documento users/{uid}/settings/preferences e retorna seus dados e origem (servidor ou cache offline).
- */
-export async function testarLeituraPreferencias(uid) {
-  const ref = getPreferencesRef(uid);
-  const snapshot = await getDoc(ref);
+function semesterRef(uid, semesterId) {
+  return doc(db, "users", uid, "semesters", semesterId);
+}
 
+function studyItemsCol(uid) {
+  return collection(db, "users", uid, "studyItems");
+}
+
+function studyItemRef(uid, itemId) {
+  return doc(db, "users", uid, "studyItems", itemId);
+}
+
+function studyLogsCol(uid) {
+  return collection(db, "users", uid, "studyLogs");
+}
+
+function studyLogRef(uid, logId) {
+  return doc(db, "users", uid, "studyLogs", logId);
+}
+
+// --- Preferencias (users/{uid}/settings/preferences) ---
+
+export async function carregarPreferencias(uid) {
+  const snapshot = await getDoc(preferencesRef(uid));
+  if (!snapshot.exists()) {
+    return { activeSemesterId: null, ultimoBackupEm: null };
+  }
+  const dados = snapshot.data();
   return {
-    caminho: ref.path,
-    existe: snapshot.exists(),
-    origem: snapshot.metadata.fromCache ? "cache offline" : "servidor Firestore",
-    dados: snapshot.exists() ? snapshot.data() : null
+    activeSemesterId: dados.activeSemesterId ?? null,
+    ultimoBackupEm: dados.ultimoBackupEm ?? null
   };
+}
+
+export async function salvarPreferencias(uid, dadosParciais) {
+  await setDoc(preferencesRef(uid), dadosParciais, { merge: true });
+}
+
+// --- Semestres (users/{uid}/semesters) ---
+
+export async function listarSemestres(uid) {
+  const snapshot = await getDocs(semestersCol(uid));
+  return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+export async function criarSemestre(uid, { nome, dataInicio, dataFim, status = "ativo" }) {
+  const payload = {
+    nome: nome.trim(),
+    dataInicio,
+    dataFim,
+    status,
+    criadoEm: serverTimestamp()
+  };
+  const docRef = await addDoc(semestersCol(uid), payload);
+  return {
+    id: docRef.id,
+    nome: payload.nome,
+    dataInicio: payload.dataInicio,
+    dataFim: payload.dataFim,
+    status: payload.status
+  };
+}
+
+export async function atualizarSemestre(uid, semesterId, dados) {
+  await updateDoc(semesterRef(uid, semesterId), dados);
+}
+
+// --- Itens de Estudo: Disciplinas e Cursos (users/{uid}/studyItems) ---
+
+export async function listarItensEstudo(uid) {
+  const snapshot = await getDocs(studyItemsCol(uid));
+  return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+export async function criarItemEstudo(uid, { tipo, titulo, semesterId = null }) {
+  const payload = {
+    tipo,
+    titulo: titulo.trim(),
+    semesterId: tipo === "faculdade" ? semesterId : null,
+    status: "em_andamento",
+    cronograma: {
+      minutosPorDia: 0,
+      diasSemana: []
+    },
+    temas: [],
+    criadoEm: serverTimestamp(),
+    atualizadoEm: serverTimestamp()
+  };
+  const docRef = await addDoc(studyItemsCol(uid), payload);
+  return {
+    id: docRef.id,
+    tipo: payload.tipo,
+    titulo: payload.titulo,
+    semesterId: payload.semesterId,
+    status: payload.status,
+    cronograma: payload.cronograma,
+    temas: []
+  };
+}
+
+export async function atualizarItemEstudo(uid, itemId, dados) {
+  await updateDoc(studyItemRef(uid, itemId), {
+    ...dados,
+    atualizadoEm: serverTimestamp()
+  });
+}
+
+export async function excluirItemEstudo(uid, itemId) {
+  await deleteDoc(studyItemRef(uid, itemId));
+}
+
+// --- Registros de Horas (users/{uid}/studyLogs) ---
+
+export async function listarLogsEstudo(uid) {
+  const snapshot = await getDocs(studyLogsCol(uid));
+  return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+export async function criarLogEstudo(
+  uid,
+  { tipo, itemId, semesterId = null, ano, data, duracaoMinutos }
+) {
+  const payload = {
+    tipo,
+    itemId,
+    semesterId: tipo === "faculdade" ? semesterId : null,
+    ano: Number(ano),
+    data,
+    duracaoMinutos: Math.round(Number(duracaoMinutos)),
+    criadoEm: serverTimestamp()
+  };
+  const docRef = await addDoc(studyLogsCol(uid), payload);
+  return {
+    id: docRef.id,
+    ...payload,
+    criadoEm: { toMillis: () => Date.now() }
+  };
+}
+
+export async function excluirLogEstudo(uid, logId) {
+  await deleteDoc(studyLogRef(uid, logId));
+}
+
+// --- Carga inicial consolidada ---
+
+export async function carregarDadosUsuario(uid) {
+  const [preferences, semesters, studyItems, studyLogs] = await Promise.all([
+    carregarPreferencias(uid),
+    listarSemestres(uid),
+    listarItensEstudo(uid),
+    listarLogsEstudo(uid)
+  ]);
+
+  return { preferences, semesters, studyItems, studyLogs };
 }
 
 /**

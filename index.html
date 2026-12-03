@@ -20,7 +20,7 @@
   <!-- Tela de Login -->
   <main id="screen-login" class="screen screen-center" hidden>
     <div class="card card-narrow login-card">
-      <div class="brand-badge">Fase 1 &middot; Fundacao</div>
+      <div class="brand-badge">Organizador Pessoal</div>
       <h1 class="login-title">Organizador de Estudos</h1>
       <p class="text-muted">
         Faculdade e cursos complementares com sincronizacao segura na nuvem.
@@ -34,22 +34,34 @@
     </div>
   </main>
 
-  <!-- Area Logada (Validacao da Fase 1) -->
+  <!-- Aplicacao Principal -->
   <div id="screen-app" class="app-shell" hidden>
     <header class="topbar">
       <div class="container topbar-inner">
-        <div class="topbar-brand">
+        <div class="topbar-left">
           <span class="brand-title">Organizador de Estudos</span>
-          <span class="badge">Fase 1</span>
+
+          <nav class="main-tabs" aria-label="Navegacao principal">
+            <button type="button" class="tab-btn active" data-tab="faculdade">
+              Faculdade
+            </button>
+            <button type="button" class="tab-btn" data-tab="cursos">
+              Cursos Complementares
+            </button>
+          </nav>
         </div>
 
         <div class="user-bar">
+          <button id="btn-global-log-hours" type="button" class="btn btn-primary btn-sm">
+            + Registrar Horas
+          </button>
+
           <img id="user-avatar" class="user-avatar" src="" alt="" hidden>
           <div class="user-info">
             <strong id="user-name"></strong>
             <span id="user-email" class="text-muted"></span>
           </div>
-          <button id="btn-logout" type="button" class="btn btn-secondary">
+          <button id="btn-logout" type="button" class="btn btn-secondary btn-sm">
             Sair
           </button>
         </div>
@@ -57,27 +69,22 @@
     </header>
 
     <main class="container main-content">
-      <section class="card">
-        <h2 class="section-title">Validacao da Conexao com o Firestore</h2>
-        <p class="text-muted">
-          Use os botoes abaixo para testar leitura e escrita em
-          <code>users/{uid}/settings/preferences</code> com persistencia offline ativada
-          e regras de seguranca restritas ao seu e-mail.
-        </p>
-
-        <div class="actions-row">
-          <button id="btn-test-write" type="button" class="btn btn-primary">
-            Testar Escrita
-          </button>
-          <button id="btn-test-read" type="button" class="btn btn-secondary">
-            Testar Leitura
-          </button>
-        </div>
-
-        <div id="db-feedback" class="alert" role="status" hidden></div>
-        <pre id="db-output" class="code-output" hidden></pre>
-      </section>
+      <div id="app-banner" class="alert" role="status" hidden></div>
+      <div id="app-view"></div>
     </main>
+  </div>
+
+  <!-- Modal reutilizavel -->
+  <div id="modal-backdrop" class="modal-backdrop" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <h2 id="modal-title" class="modal-title"></h2>
+        <button id="btn-close-modal" type="button" class="btn-icon" aria-label="Fechar janela">
+          &times;
+        </button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
   </div>
 
   <script type="module" src="./js/app.js"></script>
