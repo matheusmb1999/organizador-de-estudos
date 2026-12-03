@@ -1,0 +1,13 @@
+# Firebase CLI e logs locais
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+firestore-debug.log
+ui-debug.log
+
+# Arquivos temporarios do sistema e editores
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.bak

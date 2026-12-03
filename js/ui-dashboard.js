@@ -10,6 +10,7 @@ import {
   somarMinutosPorItem,
   somarMinutosPorSemestre
 } from "./logic.js";
+import { formatarDataHoraBackup } from "./backup.js";
 
 /**
  * Renderiza um cartao de disciplina ou curso para a grade do painel.
@@ -68,6 +69,7 @@ function renderizarAbaFaculdade(state) {
   const { semesters, studyItems, studyLogs, preferences } = state;
   const activeSemester = semesters.find((s) => s.id === preferences.activeSemesterId) || null;
   const archivedCount = semesters.filter((s) => s.id !== activeSemester?.id).length;
+  const textoUltimoBackup = formatarDataHoraBackup(preferences.ultimoBackupEm);
 
   // Caso ainda nao haja semestre ativo configurado
   if (!activeSemester) {
@@ -77,15 +79,14 @@ function renderizarAbaFaculdade(state) {
           <div>
             <h1 class="page-title">Faculdade</h1>
             <p class="text-muted">Crie seu primeiro semestre para comecar a organizar suas disciplinas e horas.</p>
+            <p class="text-muted text-sm backup-status-line">
+              Ultimo backup: <strong>${escapeHtml(textoUltimoBackup)}</strong>
+            </p>
           </div>
           <div class="actions-inline">
-            ${
-              archivedCount > 0
-                ? `<button type="button" class="btn btn-secondary" data-action="open-history">
-                     Historico Arquivado (${archivedCount})
-                   </button>`
-                : ""
-            }
+            <button type="button" class="btn btn-secondary" data-action="open-history">
+              Historico / Backup${archivedCount > 0 ? ` (${archivedCount})` : ""}
+            </button>
             <button type="button" class="btn btn-primary" data-action="open-new-semester">
               + Novo Semestre
             </button>
@@ -166,7 +167,7 @@ function renderizarAbaFaculdade(state) {
         </div>
 
         <div class="stat-box stat-box-actions">
-          <span class="stat-label">Gestao do Semestre</span>
+          <span class="stat-label">Gestao e Backup</span>
           <div class="actions-inline">
             <button type="button" class="btn btn-secondary btn-sm" data-action="open-new-semester">
               Novo / Trocar
@@ -175,9 +176,12 @@ function renderizarAbaFaculdade(state) {
               Arquivar Atual
             </button>
             <button type="button" class="btn btn-secondary btn-sm" data-action="open-history">
-              Historico (${archivedCount})
+              Historico / Backup${archivedCount > 0 ? ` (${archivedCount})` : ""}
             </button>
           </div>
+          <span class="text-muted text-sm">
+            Ultimo backup: <strong>${escapeHtml(textoUltimoBackup)}</strong>
+          </span>
         </div>
       </div>
     </section>

@@ -31,12 +31,18 @@ import {
 import { renderizarDashboard } from "./ui-dashboard.js";
 import { renderizarDetalhe } from "./ui-detail.js";
 import {
+  abrirModalConfirmarRestauracao,
   abrirModalEditarDataFim,
   abrirModalHistoricoSemestres,
   abrirModalItem,
   abrirModalNovoSemestre,
   abrirModalRegistrarHoras
 } from "./ui-modals.js";
+import {
+  exportarBackupUsuario,
+  lerEValidarArquivoBackup,
+  restaurarBackupUsuario
+} from "./backup.js";
 
 // --- Referencias de DOM fixas ---
 const telaCarregando = document.getElementById("screen-loading");
@@ -531,7 +537,30 @@ appView.addEventListener("click", async (event) => {
           state.expandedThemeIds = new Set();
           renderizar();
         },
-        onActivateSemester: handleAtivarSemestre
+        onActivateSemester: handleAtivarSemestre,
+        onExportBackup: async () => {
+          const resultado = await exportarBackupUsuario(state.user.uid);
+          state.preferences.ultimoBackupEm = resultado.ultimoBackupEm;
+          renderizar();
+          return resultado;
+        },
+        onSelectBackupFile: async (arquivo) => {
+          const backupValidado = await lerEValidarArquivoBackup(arquivo);
+          abrirModalConfirmarRestauracao({
+            backupValidado,
+            onConfirm: async () => {
+              await restaurarBackupUsuario(state.user.uid, backupValidado);
+              state.selectedItemId = null;
+              state.currentView = "dashboard";
+              state.expandedThemeIds = new Set();
+              await carregarEstadoInicial(state.user.uid);
+              exibirBanner(
+                "success",
+                `Backup "${backupValidado.nomeArquivo}" restaurado com sucesso.`
+              );
+            }
+          });
+        }
       });
       break;
     }

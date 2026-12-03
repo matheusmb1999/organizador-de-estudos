@@ -7,6 +7,7 @@ import {
   ordenarSemestres,
   somarMinutosPorSemestre
 } from "./logic.js";
+import { formatarDataHoraBackup } from "./backup.js";
 
 const modalBackdrop = document.getElementById("modal-backdrop");
 const modalTitle = document.getElementById("modal-title");
@@ -401,21 +402,24 @@ export function abrirModalItem({ tituloModal, valorInicial = "", placeholder = "
 }
 
 /**
- * Modal — Historico Arquivado de Semestres anteriores e suas disciplinas.
+ * Modal — Historico Arquivado de Semestres e Backup Local (.json).
  */
 export function abrirModalHistoricoSemestres({
   state,
   onSelectItem,
-  onActivateSemester
+  onActivateSemester,
+  onExportBackup,
+  onSelectBackupFile
 }) {
   const { semesters, studyItems, studyLogs, preferences } = state;
   const arquivados = ordenarSemestres(
     semesters.filter((s) => s.id !== preferences.activeSemesterId)
   );
+  const textoUltimoBackup = formatarDataHoraBackup(preferences.ultimoBackupEm);
 
   const listaHtml =
     arquivados.length === 0
-      ? `<p class="text-muted">Ainda nao ha semestres arquivados.</p>`
+      ? `<p class="text-muted text-sm">Ainda nao ha semestres arquivados.</p>`
       : arquivados
           .map((sem) => {
             const disciplinas = studyItems
@@ -472,9 +476,41 @@ export function abrirModalHistoricoSemestres({
           .join("");
 
   abrirModal(
-    "Historico de Semestres Arquivados",
+    "Historico e Backup",
     `
-      <div class="history-list">${listaHtml}</div>
+      <section class="backup-panel">
+        <div class="backup-panel-header">
+          <h3 class="modal-subtitle">Backup Local (.json)</h3>
+          <p class="text-muted text-sm">
+            Ultimo backup: <strong id="modal-last-backup">${escapeHtml(textoUltimoBackup)}</strong>
+          </p>
+        </div>
+
+        <div class="backup-actions">
+          <button type="button" id="btn-export-backup" class="btn btn-primary btn-sm">
+            Exportar Backup (.json)
+          </button>
+          <button type="button" id="btn-import-backup" class="btn btn-secondary btn-sm">
+            Importar / Restaurar Backup (.json)
+          </button>
+          <input
+            type="file"
+            id="input-import-backup"
+            accept=".json,application/json"
+            hidden
+          >
+        </div>
+
+        <div id="backup-modal-feedback" class="alert" hidden></div>
+      </section>
+
+      <hr class="modal-divider">
+
+      <section>
+        <h3 class="modal-subtitle">Semestres Arquivados</h3>
+        <div class="history-list">${listaHtml}</div>
+      </section>
+
       <div class="modal-actions">
         <button type="button" class="btn btn-secondary" data-close-modal>Fechar</button>
       </div>
@@ -482,6 +518,57 @@ export function abrirModalHistoricoSemestres({
   );
 
   modalBody.querySelector("[data-close-modal]").addEventListener("click", fecharModal);
+
+  const btnExport = document.getElementById("btn-export-backup");
+  const btnImport = document.getElementById("btn-import-backup");
+  const inputImport = document.getElementById("input-import-backup");
+  const feedbackEl = document.getElementById("backup-modal-feedback");
+  const lastBackupEl = document.getElementById("modal-last-backup");
+
+  function mostrarFeedbackBackup(tipo, mensagem) {
+    feedbackEl.textContent = mensagem;
+    feedbackEl.className = `alert alert-${tipo}`;
+    feedbackEl.hidden = false;
+  }
+
+  btnExport.addEventListener("click", async () => {
+    feedbackEl.hidden = true;
+    btnExport.disabled = true;
+    btnExport.textContent = "Exportando...";
+
+    try {
+      const resultado = await onExportBackup();
+      lastBackupEl.textContent = formatarDataHoraBackup(resultado.ultimoBackupEm);
+      mostrarFeedbackBackup(
+        "success",
+        `Backup "${resultado.nomeArquivo}" baixado (${resultado.totais.semesters} semestre(s), ${resultado.totais.studyItems} disciplina(s)/curso(s), ${resultado.totais.studyLogs} registro(s) de horas).`
+      );
+    } catch (erro) {
+      mostrarFeedbackBackup("error", erro.message || "Nao foi possivel exportar o backup.");
+    } finally {
+      btnExport.disabled = false;
+      btnExport.textContent = "Exportar Backup (.json)";
+    }
+  });
+
+  btnImport.addEventListener("click", () => {
+    feedbackEl.hidden = true;
+    inputImport.value = "";
+    inputImport.click();
+  });
+
+  inputImport.addEventListener("change", async () => {
+    const arquivo = inputImport.files?.[0];
+    if (!arquivo) return;
+
+    btnImport.disabled = true;
+    try {
+      await onSelectBackupFile(arquivo);
+    } catch (erro) {
+      mostrarFeedbackBackup("error", erro.message || "Arquivo de backup invalido.");
+      btnImport.disabled = false;
+    }
+  });
 
   modalBody.querySelectorAll("[data-open-archived-item]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -498,5 +585,70 @@ export function abrirModalHistoricoSemestres({
       await onActivateSemester(semesterId);
       fecharModal();
     });
+  });
+}
+
+/**
+ * Modal de confirmacao explicita antes de sobrescrever dados com um backup .json.
+ */
+export function abrirModalConfirmarRestauracao({ backupValidado, onConfirm }) {
+  const dataExportacao = backupValidado.exportadoEm
+    ? formatarDataHoraBackup(backupValidado.exportadoEm)
+    : "Nao informada";
+
+  abrirModal(
+    "Confirmar Restauracao de Backup",
+    `
+      <div class="modal-form">
+        <div class="alert alert-error">
+          <strong>Atencao:</strong> esta acao vai apagar e substituir todos os seus dados atuais
+          (semestres, disciplinas, cursos, progresso e registros de horas) pelos dados do arquivo selecionado.
+        </div>
+
+        <div class="restore-summary">
+          <div><strong>Arquivo:</strong> ${escapeHtml(backupValidado.nomeArquivo)}</div>
+          <div><strong>Exportado em:</strong> ${escapeHtml(dataExportacao)}</div>
+          <div><strong>Conteudo encontrado:</strong></div>
+          <ul class="restore-summary-list">
+            <li>${backupValidado.resumo.semesters} semestre(s)</li>
+            <li>${backupValidado.resumo.studyItems} disciplina(s) e curso(s)</li>
+            <li>${backupValidado.resumo.studyLogs} registro(s) de horas</li>
+          </ul>
+        </div>
+
+        <div id="restore-error" class="alert alert-error" hidden></div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="button" id="btn-confirm-restore" class="btn btn-danger">
+            Sim, substituir dados atuais
+          </button>
+        </div>
+      </div>
+    `
+  );
+
+  const btnCancel = modalBody.querySelector("[data-close-modal]");
+  const btnConfirm = document.getElementById("btn-confirm-restore");
+  const erroEl = document.getElementById("restore-error");
+
+  btnCancel.addEventListener("click", fecharModal);
+
+  btnConfirm.addEventListener("click", async () => {
+    erroEl.hidden = true;
+    btnConfirm.disabled = true;
+    btnCancel.disabled = true;
+    btnConfirm.textContent = "Restaurando...";
+
+    try {
+      await onConfirm();
+      fecharModal();
+    } catch (erro) {
+      erroEl.textContent = erro.message || "Falha ao restaurar o backup.";
+      erroEl.hidden = false;
+      btnConfirm.disabled = false;
+      btnCancel.disabled = false;
+      btnConfirm.textContent = "Sim, substituir dados atuais";
+    }
   });
 }
