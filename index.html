@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Organizador de Estudos</title>
+  <link rel="stylesheet" href="./css/base.css">
+  <link rel="stylesheet" href="./css/components.css">
+  <link rel="stylesheet" href="./css/responsive.css">
+</head>
+<body>
+  <!-- Tela de Carregamento (enquanto o Firebase verifica a sessao) -->
+  <section id="screen-loading" class="screen screen-center" aria-live="polite">
+    <div class="card card-narrow text-center">
+      <div class="spinner" aria-hidden="true"></div>
+      <p class="text-muted">Verificando sessao...</p>
+    </div>
+  </section>
+
+  <!-- Tela de Login -->
+  <main id="screen-login" class="screen screen-center" hidden>
+    <div class="card card-narrow login-card">
+      <div class="brand-badge">Fase 1 &middot; Fundacao</div>
+      <h1 class="login-title">Organizador de Estudos</h1>
+      <p class="text-muted">
+        Faculdade e cursos complementares com sincronizacao segura na nuvem.
+      </p>
+
+      <button id="btn-login-google" type="button" class="btn btn-primary btn-full">
+        Entrar com Google
+      </button>
+
+      <div id="login-feedback" class="alert" role="alert" hidden></div>
+    </div>
+  </main>
+
+  <!-- Area Logada (Validacao da Fase 1) -->
+  <div id="screen-app" class="app-shell" hidden>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <div class="topbar-brand">
+          <span class="brand-title">Organizador de Estudos</span>
+          <span class="badge">Fase 1</span>
+        </div>
+
+        <div class="user-bar">
+          <img id="user-avatar" class="user-avatar" src="" alt="" hidden>
+          <div class="user-info">
+            <strong id="user-name"></strong>
+            <span id="user-email" class="text-muted"></span>
+          </div>
+          <button id="btn-logout" type="button" class="btn btn-secondary">
+            Sair
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container main-content">
+      <section class="card">
+        <h2 class="section-title">Validacao da Conexao com o Firestore</h2>
+        <p class="text-muted">
+          Use os botoes abaixo para testar leitura e escrita em
+          <code>users/{uid}/settings/preferences</code> com persistencia offline ativada
+          e regras de seguranca restritas ao seu e-mail.
+        </p>
+
+        <div class="actions-row">
+          <button id="btn-test-write" type="button" class="btn btn-primary">
+            Testar Escrita
+          </button>
+          <button id="btn-test-read" type="button" class="btn btn-secondary">
+            Testar Leitura
+          </button>
+        </div>
+
+        <div id="db-feedback" class="alert" role="status" hidden></div>
+        <pre id="db-output" class="code-output" hidden></pre>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
