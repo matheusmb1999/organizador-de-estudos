@@ -102,6 +102,21 @@
       </div>
     </header>
 
+    <!-- Barra discreta de Cronometro Ativo (exibida ao navegar para fora do item em estudo) -->
+    <div id="timer-global-bar" class="timer-global-bar" hidden>
+      <div class="container timer-global-inner">
+        <div class="timer-global-info">
+          <span id="timer-global-dot" class="timer-dot" aria-hidden="true"></span>
+          <strong id="timer-global-time" class="timer-global-time">00:00:00</strong>
+          <span id="timer-global-phase" class="badge"></span>
+          <span id="timer-global-name" class="timer-global-name"></span>
+        </div>
+        <button id="btn-timer-global-open" type="button" class="btn btn-secondary btn-sm">
+          Voltar ao cronômetro
+        </button>
+      </div>
+    </div>
+
     <main class="container main-content">
       <div id="app-banner" class="alert" role="status" hidden></div>
       <div id="app-view"></div>

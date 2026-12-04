@@ -24,17 +24,23 @@ import {
   alternarModulo,
   alternarTema,
   aplicarTemasImportados,
+  calcularProgressoItem,
   editarModulo,
   editarTema,
   excluirModulo,
   excluirTema,
   finalizarItemEmCascata,
+  formatarMinutos,
+  gerarId,
+  hojeISO,
   horasMinutosParaTotalMinutos,
-  obterRotulosTipo
+  obterRotulosTipo,
+  ordenarAvaliacoes
 } from "./logic.js";
 import { renderizarDashboard } from "./ui-dashboard.js";
 import { renderizarDetalhe } from "./ui-detail.js";
 import {
+  abrirModalAvaliacao,
   abrirModalConfirmarExclusaoSemestre,
   abrirModalConfirmarRestauracao,
   abrirModalCronograma,
@@ -46,14 +52,30 @@ import {
   abrirModalItem,
   abrirModalNotebook,
   abrirModalNovoSemestre,
-  abrirModalRegistrarHoras
+  abrirModalRegistrarHoras,
+  abrirModalSugerirCronogramaIA
 } from "./ui-modals.js";
 import {
   exportarBackupUsuario,
   lerEValidarArquivoBackup,
   restaurarBackupUsuario
 } from "./backup.js";
-import { organizarPlanoComIA, traduzirErroIA } from "./ai.js";
+import {
+  organizarPlanoComIA,
+  sugerirCronogramaComIA,
+  traduzirErroIA
+} from "./ai.js";
+import {
+  atualizarNomeItemTimer,
+  inicializarTimer,
+  iniciarTimer,
+  limparTimer,
+  obterResumoTimer,
+  pausarTimer,
+  pularPausaPomodoro,
+  retomarTimer,
+  sincronizarTimer
+} from "./timer.js";
 
 // --- Referencias de DOM fixas ---
 const telaCarregando = document.getElementById("screen-loading");
@@ -103,6 +125,14 @@ const tabButtons = document.querySelectorAll("[data-tab]");
 const appView = document.getElementById("app-view");
 const appBanner = document.getElementById("app-banner");
 
+// Elementos da barra global do cronometro
+const timerGlobalBar = document.getElementById("timer-global-bar");
+const timerGlobalDot = document.getElementById("timer-global-dot");
+const timerGlobalTime = document.getElementById("timer-global-time");
+const timerGlobalPhase = document.getElementById("timer-global-phase");
+const timerGlobalName = document.getElementById("timer-global-name");
+const btnTimerGlobalOpen = document.getElementById("btn-timer-global-open");
+
 // --- Estado central da aplicacao ---
 const state = {
   user: null,
@@ -117,7 +147,10 @@ const state = {
   courseStatusFilter: "todos",
   expandedThemeIds: new Set(),
   scheduleExpandedFaculdade: false,
-  scheduleExpandedCursos: false
+  scheduleExpandedCursos: false,
+  examsExpandedFaculdade: false,
+  timerDraftMode: "livre",
+  timerDraftPreset: "25_5"
 };
 
 let bannerTimeoutId = null;
@@ -170,6 +203,53 @@ function preencherDadosUsuario(user) {
   }
 }
 
+function atualizarElementosCronometroNoDOM(resumo) {
+  // Atualiza a barra global no topo (mostra apenas quando logado e fora da tela do item ativo)
+  if (!timerGlobalBar) return;
+
+  const mostrarBarraGlobal =
+    Boolean(state.user) &&
+    Boolean(resumo) &&
+    !(state.currentView === "detail" && state.selectedItemId === resumo.itemId);
+
+  timerGlobalBar.hidden = !mostrarBarraGlobal;
+
+  if (mostrarBarraGlobal) {
+    timerGlobalTime.textContent = resumo.tempoExibido;
+    timerGlobalName.textContent = resumo.nomeItem;
+    timerGlobalDot.classList.toggle("timer-dot-paused", resumo.status !== "running");
+
+    const textoFase =
+      resumo.modo === "pomodoro"
+        ? resumo.faseAtual === "pausa"
+          ? "Pausa"
+          : "Pomodoro · Foco"
+        : resumo.status === "running"
+          ? "Modo Livre"
+          : "Pausado";
+    timerGlobalPhase.textContent = textoFase;
+    timerGlobalPhase.className = `badge ${resumo.faseAtual === "pausa" ? "badge-warn" : ""}`;
+  }
+
+  // Atualiza os textos do cronometro na Tela de Detalhe sem re-renderizar a pagina
+  if (!resumo) return;
+
+  const displayEl = appView.querySelector("[data-timer-display]");
+  if (displayEl && state.currentView === "detail" && state.selectedItemId === resumo.itemId) {
+    displayEl.textContent = resumo.tempoExibido;
+  }
+
+  const studiedEl = appView.querySelector("[data-timer-studied]");
+  if (studiedEl && state.currentView === "detail" && state.selectedItemId === resumo.itemId) {
+    studiedEl.textContent = `Estudo efetivo: ${formatarMinutos(resumo.minutosEfetivos)}`;
+  }
+
+  const otherDisplayEl = appView.querySelector("[data-timer-other-display]");
+  if (otherDisplayEl && state.currentView === "detail" && state.selectedItemId !== resumo.itemId) {
+    otherDisplayEl.textContent = resumo.tempoExibido;
+  }
+}
+
 function renderizar() {
   atualizarAbasUI();
   if (state.currentView === "detail" && state.selectedItemId) {
@@ -178,6 +258,7 @@ function renderizar() {
     state.currentView = "dashboard";
     renderizarDashboard(appView, state);
   }
+  atualizarElementosCronometroNoDOM(obterResumoTimer());
 }
 
 function obterSemestreAtivo() {
@@ -398,6 +479,7 @@ async function handleAtualizarCurso(itemId, { titulo, instituicao, cargaHorariaO
 
   await atualizarItemEstudo(uid, item.id, atualizacao);
   Object.assign(item, atualizacao);
+  atualizarNomeItemTimer(item.id, item.titulo);
 
   renderizar();
   exibirBanner("success", `Informações do curso "${item.titulo}" atualizadas.`);
@@ -425,6 +507,7 @@ async function handleRenomearItem(itemId, novoTitulo) {
 
   await atualizarItemEstudo(uid, item.id, { titulo: novoTitulo });
   item.titulo = novoTitulo;
+  atualizarNomeItemTimer(item.id, item.titulo);
 
   renderizar();
   exibirBanner("success", "Nome atualizado com sucesso.");
@@ -526,6 +609,12 @@ async function handleExcluirItem(itemId) {
     state.studyLogs = state.studyLogs.filter((l) => l.itemId !== item.id);
     state.selectedItemId = null;
     state.currentView = "dashboard";
+
+    // Se o cronometro ativo era deste item excluido, limpa o cronometro
+    const timerAtual = obterResumoTimer();
+    if (timerAtual && timerAtual.itemId === item.id) {
+      limparTimer();
+    }
 
     renderizar();
     exibirBanner("info", `"${item.titulo}" ${rotulos.excluidoComSucesso}.`);
@@ -644,6 +733,97 @@ async function handleSalvarTemasImportados(itemId, temasRevisados, modo) {
     "success",
     `${temasRevisados.length} tema(s) salvo(s) em "${item.titulo}".`
   );
+}
+
+async function handleSalvarAvaliacao(itemId, examId, { tipo, data }) {
+  const uid = state.user.uid;
+  const item = state.studyItems.find((i) => i.id === itemId && i.tipo === "faculdade");
+  if (!item) return;
+
+  const atuais = ordenarAvaliacoes(item.avaliacoes);
+  let atualizadas;
+  if (examId) {
+    atualizadas = atuais.map((av) => (av.id === examId ? { ...av, tipo, data } : av));
+  } else {
+    atualizadas = [...atuais, { id: gerarId(), tipo, data }];
+  }
+  const ordenadas = ordenarAvaliacoes(atualizadas);
+
+  await atualizarItemEstudo(uid, item.id, { avaliacoes: ordenadas });
+  item.avaliacoes = ordenadas;
+
+  renderizar();
+  exibirBanner(
+    "success",
+    examId ? `Avaliação ${tipo} atualizada.` : `Avaliação ${tipo} cadastrada.`
+  );
+}
+
+async function handleExcluirAvaliacao(itemId, examId) {
+  const uid = state.user.uid;
+  const item = state.studyItems.find((i) => i.id === itemId && i.tipo === "faculdade");
+  if (!item) return;
+
+  const alvo = ordenarAvaliacoes(item.avaliacoes).find((av) => av.id === examId);
+  if (!alvo) return;
+
+  if (!window.confirm(`Excluir a avaliação ${alvo.tipo}?`)) return;
+
+  try {
+    const restantes = ordenarAvaliacoes(item.avaliacoes).filter((av) => av.id !== examId);
+    await atualizarItemEstudo(uid, item.id, { avaliacoes: restantes });
+    item.avaliacoes = restantes;
+    renderizar();
+    exibirBanner("info", `Avaliação ${alvo.tipo} excluída.`);
+  } catch (erro) {
+    exibirBanner("error", traduzirErroFirestore(erro));
+  }
+}
+
+async function handleFinalizarESalvarCronometro() {
+  const resumo = sincronizarTimer();
+  if (!resumo) return;
+
+  if (resumo.minutosEfetivos < 1) {
+    exibirBanner(
+      "info",
+      "É necessário pelo menos 1 minuto efetivo de estudo para salvar. Continue estudando ou clique em Descartar."
+    );
+    return;
+  }
+
+  const item = state.studyItems.find((i) => i.id === resumo.itemId);
+  if (!item) {
+    limparTimer();
+    renderizar();
+    exibirBanner("error", "O item vinculado ao cronômetro não foi encontrado.");
+    return;
+  }
+
+  try {
+    const dataHoje = hojeISO();
+    const ano = Number(dataHoje.slice(0, 4));
+    const duracaoMinutos = resumo.minutosEfetivos;
+
+    const novoLog = await criarLogEstudo(state.user.uid, {
+      tipo: item.tipo,
+      itemId: item.id,
+      semesterId: item.tipo === "faculdade" ? item.semesterId : null,
+      ano,
+      data: dataHoje,
+      duracaoMinutos
+    });
+
+    state.studyLogs.push(novoLog);
+    limparTimer();
+    renderizar();
+    exibirBanner(
+      "success",
+      `Sessão de ${formatarMinutos(duracaoMinutos)} salva automaticamente em "${item.titulo}".`
+    );
+  } catch (erro) {
+    exibirBanner("error", traduzirErroFirestore(erro));
+  }
 }
 
 function abrirFluxoRegistrarHoras(tipoPreferido, itemIdPreferido = null) {
@@ -929,6 +1109,134 @@ appView.addEventListener("click", async (event) => {
       break;
     }
 
+    case "open-ai-schedule": {
+      const item = state.studyItems.find(
+        (i) => i.id === actionEl.dataset.itemId && i.tipo === "faculdade"
+      );
+      if (!item) break;
+      const progresso = calcularProgressoItem(item);
+      const modulosPendentes = Math.max(0, progresso.totalModulos - progresso.modulosConcluidos);
+      const hoje = hojeISO();
+      const avaliacoesFuturas = ordenarAvaliacoes(item.avaliacoes).filter(
+        (av) => av.data >= hoje
+      );
+
+      abrirModalSugerirCronogramaIA({
+        item,
+        onGerarSugestao: async ({ minutosSemanais, diasPreferenciais }) => {
+          try {
+            return await sugerirCronogramaComIA({
+              titulo: item.titulo,
+              modulosPendentes,
+              totalModulos: progresso.totalModulos,
+              avaliacoesFuturas,
+              minutosSemanais,
+              diasPreferenciais
+            });
+          } catch (erro) {
+            throw new Error(traduzirErroIA(erro, { manterTexto: false }));
+          }
+        },
+        onAplicarSugestao: (cronograma) => handleSalvarCronograma(item.id, cronograma)
+      });
+      break;
+    }
+
+    case "open-add-exam": {
+      const item = state.studyItems.find(
+        (i) => i.id === actionEl.dataset.itemId && i.tipo === "faculdade"
+      );
+      if (!item) break;
+      abrirModalAvaliacao({
+        item,
+        onSubmit: (dados) => handleSalvarAvaliacao(item.id, null, dados)
+      });
+      break;
+    }
+
+    case "open-edit-exam": {
+      const item = state.studyItems.find(
+        (i) => i.id === actionEl.dataset.itemId && i.tipo === "faculdade"
+      );
+      if (!item) break;
+      const examId = actionEl.dataset.examId;
+      const avaliacao = ordenarAvaliacoes(item.avaliacoes).find((av) => av.id === examId);
+      if (!avaliacao) break;
+      abrirModalAvaliacao({
+        item,
+        avaliacao,
+        onSubmit: (dados) => handleSalvarAvaliacao(item.id, avaliacao.id, dados)
+      });
+      break;
+    }
+
+    case "delete-exam": {
+      await handleExcluirAvaliacao(actionEl.dataset.itemId, actionEl.dataset.examId);
+      break;
+    }
+
+    case "timer-select-mode": {
+      state.timerDraftMode = actionEl.dataset.mode === "pomodoro" ? "pomodoro" : "livre";
+      renderizar();
+      break;
+    }
+
+    case "timer-select-preset": {
+      state.timerDraftPreset = actionEl.dataset.preset === "50_10" ? "50_10" : "25_5";
+      renderizar();
+      break;
+    }
+
+    case "timer-start": {
+      const item = state.studyItems.find((i) => i.id === actionEl.dataset.itemId);
+      if (!item) break;
+      try {
+        iniciarTimer({
+          itemId: item.id,
+          tipo: item.tipo,
+          nomeItem: item.titulo,
+          modo: state.timerDraftMode,
+          presetPomodoro: state.timerDraftPreset
+        });
+        renderizar();
+      } catch (erro) {
+        exibirBanner("error", erro.message);
+      }
+      break;
+    }
+
+    case "timer-pause": {
+      pausarTimer();
+      renderizar();
+      break;
+    }
+
+    case "timer-resume": {
+      retomarTimer();
+      renderizar();
+      break;
+    }
+
+    case "timer-skip-break": {
+      pularPausaPomodoro();
+      renderizar();
+      exibirBanner("info", "Pausa pulada. Novo ciclo de foco iniciado.");
+      break;
+    }
+
+    case "timer-finish": {
+      await handleFinalizarESalvarCronometro();
+      break;
+    }
+
+    case "timer-discard": {
+      if (!window.confirm("Descartar o tempo deste cronômetro sem salvar?")) break;
+      limparTimer();
+      renderizar();
+      exibirBanner("info", "Cronômetro descartado.");
+      break;
+    }
+
     case "rename-item": {
       const item = state.studyItems.find((i) => i.id === actionEl.dataset.itemId);
       if (!item) break;
@@ -1095,6 +1403,11 @@ appView.addEventListener(
     const details = event.target;
     if (!(details instanceof HTMLDetailsElement)) return;
 
+    if (details.hasAttribute("data-exams-panel")) {
+      state.examsExpandedFaculdade = details.open;
+      return;
+    }
+
     if (details.hasAttribute("data-schedule-panel")) {
       const painelTipo = details.dataset.schedulePanel;
       if (painelTipo === "curso") {
@@ -1150,6 +1463,33 @@ appView.addEventListener("submit", async (event) => {
   }
 });
 
+// Clique na barra global do cronometro leva de volta ao item em estudo
+if (btnTimerGlobalOpen) {
+  btnTimerGlobalOpen.addEventListener("click", () => {
+    const resumo = obterResumoTimer();
+    if (!resumo) return;
+    state.activeTab = resumo.tipo === "curso" ? "cursos" : "faculdade";
+    state.selectedItemId = resumo.itemId;
+    state.currentView = "detail";
+    renderizar();
+  });
+}
+
+// Inicializa o motor do cronometro (restaura estado salvo no localStorage e sincroniza segundo plano)
+inicializarTimer({
+  onTick: (resumo) => {
+    atualizarElementosCronometroNoDOM(resumo);
+  },
+  onPhaseChange: (transicao, resumo) => {
+    if (state.user) {
+      exibirBanner("info", transicao.mensagem);
+      if (state.currentView === "detail" && resumo && state.selectedItemId === resumo.itemId) {
+        renderizar();
+      }
+    }
+  }
+});
+
 // --- Inicializacao da sessao ---
 observarSessao(async (user) => {
   state.user = user;
@@ -1159,12 +1499,14 @@ observarSessao(async (user) => {
     limparBanner();
     mostrarTela("app");
     await carregarEstadoInicial(user.uid);
+    atualizarElementosCronometroNoDOM(obterResumoTimer());
   } else {
     state.semesters = [];
     state.studyItems = [];
     state.studyLogs = [];
     state.selectedItemId = null;
     state.currentView = "dashboard";
+    if (timerGlobalBar) timerGlobalBar.hidden = true;
     mostrarTela("login");
   }
 });

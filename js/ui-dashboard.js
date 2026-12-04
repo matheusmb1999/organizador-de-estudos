@@ -10,6 +10,7 @@ import {
   formatarMinutos,
   formatarResumoCronograma,
   listarAnosDisponiveisCursos,
+  listarProximasAvaliacoes,
   obterRotulosTipo,
   ordenarItensEstudo,
   somarMinutosPorAnoCursos,
@@ -110,6 +111,64 @@ function renderizarCartaoItem(item, studyLogs) {
           : ""
       }
     </article>
+  `;
+}
+
+/**
+ * Renderiza o cartao recolhivel "Proximas Avaliacoes" na aba Faculdade.
+ * Exibe apenas avaliacoes futuras (data >= hoje) das disciplinas de semestres ativos,
+ * mostrando exclusivamente: data em dd/mm, tipo (AV/AVS/Simulado) e nome da disciplina.
+ * Oculta o bloco quando nao houver avaliacoes futuras cadastradas.
+ */
+function renderizarBlocoProximasAvaliacoes(disciplinasAtivas, aberto) {
+  const proximas = listarProximasAvaliacoes(disciplinasAtivas);
+  if (proximas.length === 0) {
+    return "";
+  }
+
+  const resumoTopo =
+    proximas.length === 1
+      ? "1 avaliação agendada"
+      : `${proximas.length} avaliações agendadas`;
+
+  const listaHtml = proximas
+    .map(
+      (av) => `
+        <li>
+          <button
+            type="button"
+            class="upcoming-exam-row"
+            data-action="open-item"
+            data-item-id="${escapeHtml(av.itemId)}"
+          >
+            <span class="exam-date-pill">${escapeHtml(av.dataFormatada)}</span>
+            <span class="exam-type-badge exam-type-${escapeHtml(av.tipo.toLowerCase())}">
+              ${escapeHtml(av.tipo)}
+            </span>
+            <span class="upcoming-exam-subject">${escapeHtml(av.disciplinaTitulo)}</span>
+          </button>
+        </li>
+      `
+    )
+    .join("");
+
+  return `
+    <details
+      class="card schedule-collapsible"
+      data-exams-panel
+      ${aberto ? "open" : ""}
+    >
+      <summary class="schedule-summary">
+        <div class="schedule-summary-title">
+          <span class="schedule-chevron" aria-hidden="true"></span>
+          <strong>Próximas Avaliações</strong>
+        </div>
+        <span class="text-muted text-sm">${escapeHtml(resumoTopo)}</span>
+      </summary>
+      <div class="schedule-collapsible-body">
+        <ul class="upcoming-exams-list">${listaHtml}</ul>
+      </div>
+    </details>
   `;
 }
 
@@ -328,6 +387,16 @@ function renderizarAbaFaculdade(state) {
         </div>
       </div>
     </section>
+
+    ${renderizarBlocoProximasAvaliacoes(
+      studyItems.filter(
+        (item) =>
+          item.tipo === "faculdade" &&
+          (item.semesterId === activeSemester.id ||
+            semesters.some((s) => s.id === item.semesterId && s.status === "ativo"))
+      ),
+      Boolean(state.examsExpandedFaculdade)
+    )}
 
     ${renderizarBlocoCronogramaSemanal(disciplinas, Boolean(state.scheduleExpandedFaculdade), "faculdade")}
 

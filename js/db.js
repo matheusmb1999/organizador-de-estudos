@@ -127,7 +127,9 @@ export async function criarItemEstudo(
           cargaHorariaOficial: cargaHorariaOficial ? String(cargaHorariaOficial).trim() : null,
           linkCertificado: linkCertificado || null
         }
-      : {}),
+      : {
+          avaliacoes: []
+        }),
     cronograma: {
       minutosPorDia: 0,
       diasSemana: []
@@ -151,7 +153,9 @@ export async function criarItemEstudo(
           cargaHorariaOficial: payload.cargaHorariaOficial,
           linkCertificado: payload.linkCertificado
         }
-      : {}),
+      : {
+          avaliacoes: []
+        }),
     cronograma: payload.cronograma,
     temas: [],
     criadoEm: { toDate: () => new Date() }

@@ -5,7 +5,14 @@ import {
   Schema
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-ai.js";
 import { ai } from "./firebase-config.js";
-import { gerarId } from "./logic.js";
+import {
+  DIAS_SEMANA,
+  formatarDataDiaMes,
+  formatarMinutos,
+  gerarId,
+  hojeISO,
+  normalizarCronograma
+} from "./logic.js";
 
 export const LIMITE_CARACTERES_PLANO = 15000;
 export const MODELO_GEMINI = "gemini-3.5-flash-lite";
@@ -138,12 +145,123 @@ export async function organizarPlanoComIA({ tipo, titulo, planoTexto }) {
   return posProcessarTemas(parsed);
 }
 
+// Schema obrigatorio de saida estruturada para sugestao de cronograma semanal
+const sugestaoCronogramaSchema = Schema.object({
+  properties: {
+    diasSemana: Schema.array({
+      items: Schema.number()
+    }),
+    minutosPorDia: Schema.number(),
+    justificativa: Schema.string()
+  }
+});
+
+/**
+ * Solicita ao Gemini (via Firebase AI Logic) uma sugestao de cronograma semanal
+ * para uma disciplina da Faculdade, retornando diasSemana, minutosPorDia e justificativa.
+ */
+export async function sugerirCronogramaComIA({
+  titulo,
+  modulosPendentes,
+  totalModulos,
+  avaliacoesFuturas = [],
+  minutosSemanais,
+  diasPreferenciais = []
+}) {
+  const totalMinSemana = Math.round(Number(minutosSemanais) || 0);
+  if (totalMinSemana <= 0) {
+    throw new Error("Informe um tempo semanal disponível maior que zero.");
+  }
+
+  const mapaNomeDia = new Map(DIAS_SEMANA.map((d) => [d.valor, `${d.nome} (${d.valor})`]));
+  const textoPreferenciais =
+    Array.isArray(diasPreferenciais) && diasPreferenciais.length > 0
+      ? diasPreferenciais.map((d) => mapaNomeDia.get(Number(d)) || String(d)).join(", ")
+      : "Nenhum dia fixo informado (escolha os melhores dias espaçados na semana)";
+
+  const textoAvaliacoes =
+    Array.isArray(avaliacoesFuturas) && avaliacoesFuturas.length > 0
+      ? avaliacoesFuturas
+          .map((av) => `- ${av.tipo} em ${formatarDataDiaMes(av.data)} (${av.data})`)
+          .join("\n")
+      : "Nenhuma avaliação futura cadastrada.";
+
+  const systemInstruction = [
+    "Você é um orientador de estudos universitários objetivo e prático.",
+    "Sua tarefa é sugerir um cronograma semanal realista de estudo para UMA disciplina de faculdade.",
+    "Regras obrigatórias:",
+    "- Use a numeração de dias da semana: 0=Domingo, 1=Segunda, 2=Terça, 3=Quarta, 4=Quinta, 5=Sexta, 6=Sábado.",
+    "- Retorne diasSemana como um array de números inteiros únicos entre 0 e 6.",
+    "- Se o usuário informou dias preferenciais, priorize usar esses dias (ou um subconjunto coerente deles).",
+    "- Retorne minutosPorDia como número inteiro positivo (preferencialmente múltiplos de 5 ou 15 minutos) de modo que (diasSemana.length * minutosPorDia) fique próximo das horas semanais informadas.",
+    "- Retorne justificativa com UMA frase curta e direta em português (máximo 220 caracteres) explicando a distribuição.",
+    "- Retorne exclusivamente o JSON válido conforme o schema."
+  ].join("\n");
+
+  const promptUsuario = [
+    `Data de hoje: ${hojeISO()}`,
+    `Disciplina: ${titulo}`,
+    `Módulos pendentes: ${modulosPendentes} (de ${totalModulos} cadastrados)`,
+    `Tempo semanal disponível: ${formatarMinutos(totalMinSemana)} (${totalMinSemana} minutos por semana)`,
+    `Dias preferenciais: ${textoPreferenciais}`,
+    "Avaliações futuras cadastradas:",
+    textoAvaliacoes
+  ].join("\n");
+
+  const model = getGenerativeModel(ai, {
+    model: MODELO_GEMINI,
+    systemInstruction,
+    generationConfig: {
+      responseMimeType: "application/json",
+      responseSchema: sugestaoCronogramaSchema,
+      temperature: 0.3
+    }
+  });
+
+  const resultado = await model.generateContent(promptUsuario);
+  const textoResposta = resultado?.response?.text?.();
+
+  if (!textoResposta) {
+    throw new Error("A IA não retornou uma sugestão. Tente novamente.");
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(textoResposta);
+  } catch {
+    throw new Error("A resposta da IA não veio em formato JSON válido. Tente novamente.");
+  }
+
+  const normalizado = normalizarCronograma({
+    minutosPorDia: parsed?.minutosPorDia,
+    diasSemana: parsed?.diasSemana
+  });
+
+  if (normalizado.diasSemana.length === 0 || normalizado.minutosPorDia <= 0) {
+    throw new Error("A IA retornou um cronograma incompleto. Tente novamente.");
+  }
+
+  const justificativa =
+    String(parsed?.justificativa ?? "").trim() ||
+    "Distribuição equilibrada para manter constância nos estudos ao longo da semana.";
+
+  return {
+    diasSemana: normalizado.diasSemana,
+    minutosPorDia: normalizado.minutosPorDia,
+    justificativa
+  };
+}
+
 /**
  * Traduz erros da chamada de IA para mensagens claras, reforçando que o texto colado permanece intacto.
  */
-export function traduzirErroIA(erro) {
+export function traduzirErroIA(erro, opcoes = {}) {
+  const manterTexto = opcoes?.manterTexto !== false;
   const msg = String(erro?.message || "");
   const msgLower = msg.toLowerCase();
+  const sufixoTexto = manterTexto
+    ? " Seu texto foi mantido intacto na tela."
+    : "";
 
   if (
     msgLower.includes("429") ||
@@ -151,7 +269,7 @@ export function traduzirErroIA(erro) {
     msgLower.includes("resource_exhausted") ||
     msgLower.includes("rate limit")
   ) {
-    return "Limite gratuito da API do Gemini atingido no momento. Seu texto foi mantido intacto: aguarde alguns instantes para tentar novamente ou cadastre os temas manualmente.";
+    return `Limite gratuito da API do Gemini atingido no momento. Aguarde alguns instantes e tente novamente.${sufixoTexto}`;
   }
 
   if (
@@ -159,7 +277,7 @@ export function traduzirErroIA(erro) {
     msgLower.includes("failed to fetch") ||
     msgLower.includes("offline")
   ) {
-    return "Sem conexao com a internet para consultar a IA. Seu texto foi mantido intacto para tentar novamente depois ou cadastrar manualmente.";
+    return `Sem conexão com a internet para consultar a IA.${sufixoTexto}`;
   }
 
   if (
@@ -168,12 +286,12 @@ export function traduzirErroIA(erro) {
     msgLower.includes("permission") ||
     msgLower.includes("api has not been used")
   ) {
-    return "O servico Firebase AI Logic (Gemini Developer API) nao esta habilitado ou autorizado neste projeto Firebase. Verifique no Firebase Console > AI Logic. Seu texto foi mantido intacto.";
+    return `O serviço Firebase AI Logic não está autorizado ou habilitado neste projeto.${sufixoTexto}`;
   }
 
   if (msg) {
-    return `${msg} Seu texto foi mantido intacto na tela.`;
+    return `${msg}${sufixoTexto}`;
   }
 
-  return "Nao foi possivel organizar o plano com IA agora. Seu texto foi mantido intacto e voce pode continuar manualmente.";
+  return `Não foi possível consultar a IA agora.${sufixoTexto}`;
 }

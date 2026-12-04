@@ -702,6 +702,67 @@ export const DIAS_SEMANA = [
   { valor: 0, sigla: "Dom", nome: "Domingo" }
 ];
 
+// --- Avaliacoes e Provas (EXCLUSIVO da aba Faculdade) ---
+
+export const TIPOS_AVALIACAO = ["AV", "AVS", "Simulado"];
+
+/**
+ * Formata "AAAA-MM-DD" exclusivamente como "dd/mm" (ex.: "15/05").
+ */
+export function formatarDataDiaMes(dataISO) {
+  if (!dataISO || typeof dataISO !== "string") return "--/--";
+  const partes = dataISO.split("-");
+  if (partes.length !== 3) return dataISO;
+  return `${partes[2]}/${partes[1]}`;
+}
+
+/**
+ * Normaliza e ordena as avaliacoes de uma disciplina da data mais proxima para a mais distante.
+ */
+export function ordenarAvaliacoes(avaliacoes) {
+  return (Array.isArray(avaliacoes) ? avaliacoes : [])
+    .filter((av) => av && typeof av.data === "string" && TIPOS_AVALIACAO.includes(av.tipo))
+    .map((av) => ({
+      id: av.id || gerarId(),
+      tipo: av.tipo,
+      data: av.data
+    }))
+    .sort((a, b) => a.data.localeCompare(b.data));
+}
+
+/**
+ * Lista todas as avaliacoes futuras (data >= hoje) das disciplinas dos semestres ativos,
+ * ordenadas da data mais proxima para a mais distante.
+ */
+export function listarProximasAvaliacoes(disciplinasAtivas, dataReferenciaISO = hojeISO()) {
+  const resultado = [];
+
+  for (const disc of Array.isArray(disciplinasAtivas) ? disciplinasAtivas : []) {
+    if (disc?.tipo !== "faculdade") continue;
+    const avaliacoes = ordenarAvaliacoes(disc.avaliacoes);
+    for (const av of avaliacoes) {
+      if (av.data >= dataReferenciaISO) {
+        resultado.push({
+          id: av.id,
+          itemId: disc.id,
+          disciplinaTitulo: disc.titulo,
+          tipo: av.tipo,
+          data: av.data,
+          dataFormatada: formatarDataDiaMes(av.data)
+        });
+      }
+    }
+  }
+
+  return resultado.sort((a, b) => {
+    const cmpData = a.data.localeCompare(b.data);
+    if (cmpData !== 0) return cmpData;
+    return a.disciplinaTitulo.localeCompare(b.disciplinaTitulo, "pt-BR", {
+      sensitivity: "base"
+    });
+  });
+}
+
 /**
  * Normaliza o objeto cronograma garantindo minutosPorDia inteiro >= 0 e diasSemana validos (0..6).
  */

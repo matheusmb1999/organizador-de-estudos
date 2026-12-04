@@ -9,7 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { db } from "./firebase-config.js";
 import { carregarDadosUsuario, salvarPreferencias } from "./db.js";
-import { hojeISO } from "./logic.js";
+import { hojeISO, ordenarAvaliacoes } from "./logic.js";
 
 const VERSAO_BACKUP = 1;
 const LIMITE_OPERACOES_LOTE = 400; // Margem segura abaixo do limite de 500 do Firestore
@@ -312,7 +312,9 @@ export async function restaurarBackupUsuario(uid, backupValidado) {
                 ? campos.linkCertificado.trim()
                 : null
           }
-        : {}),
+        : {
+            avaliacoes: ordenarAvaliacoes(campos.avaliacoes)
+          }),
       cronograma: {
         minutosPorDia: Number(campos.cronograma?.minutosPorDia) || 0,
         diasSemana: Array.isArray(campos.cronograma?.diasSemana)

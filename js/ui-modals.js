@@ -12,7 +12,8 @@ import {
   obterRotulosTipo,
   ordenarItensEstudo,
   ordenarSemestres,
-  somarMinutosPorSemestre
+  somarMinutosPorSemestre,
+  TIPOS_AVALIACAO
 } from "./logic.js";
 import { formatarDataHoraBackup } from "./backup.js";
 import { LIMITE_CARACTERES_PLANO } from "./ai.js";
@@ -1601,4 +1602,296 @@ export function abrirModalCurso({ curso = null, onSubmit }) {
       btnSubmit.disabled = false;
     }
   });
+}
+
+/**
+ * Modal — Cadastrar ou Editar Avaliacao (EXCLUSIVO de disciplinas da Faculdade).
+ * Tipos permitidos: AV, AVS, Simulado. Data armazenada como YYYY-MM-DD.
+ */
+export function abrirModalAvaliacao({ item, avaliacao = null, onSubmit }) {
+  const editando = Boolean(avaliacao);
+  const tipoAtual = avaliacao?.tipo && TIPOS_AVALIACAO.includes(avaliacao.tipo) ? avaliacao.tipo : "AV";
+  const dataAtual = avaliacao?.data || hojeISO();
+
+  const opcoesTipo = TIPOS_AVALIACAO.map(
+    (tipo) =>
+      `<option value="${tipo}" ${tipo === tipoAtual ? "selected" : ""}>${tipo}</option>`
+  ).join("");
+
+  abrirModal(
+    editando ? `Editar Avaliação — ${item.titulo}` : `Nova Avaliação — ${item.titulo}`,
+    `
+      <form id="form-exam" class="modal-form">
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="exam-type">Tipo de Avaliação</label>
+            <select id="exam-type" name="tipo" class="input-select" required>
+              ${opcoesTipo}
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="exam-date">Data</label>
+            <input
+              id="exam-date"
+              name="data"
+              type="date"
+              class="input-text"
+              value="${escapeHtml(dataAtual)}"
+              required
+            >
+          </div>
+        </div>
+
+        <div id="modal-form-error" class="alert alert-error" hidden></div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" id="btn-submit-exam" class="btn btn-primary">
+            ${editando ? "Salvar Avaliação" : "Adicionar Avaliação"}
+          </button>
+        </div>
+      </form>
+    `
+  );
+
+  const form = document.getElementById("form-exam");
+  const erroEl = document.getElementById("modal-form-error");
+  const btnSubmit = document.getElementById("btn-submit-exam");
+
+  form.querySelector("[data-close-modal]").addEventListener("click", fecharModal);
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    erroEl.hidden = true;
+
+    const tipo = document.getElementById("exam-type").value;
+    const data = document.getElementById("exam-date").value;
+
+    if (!TIPOS_AVALIACAO.includes(tipo)) {
+      erroEl.textContent = "Selecione um tipo de avaliação válido (AV, AVS ou Simulado).";
+      erroEl.hidden = false;
+      return;
+    }
+
+    if (!data) {
+      erroEl.textContent = "Informe a data da avaliação.";
+      erroEl.hidden = false;
+      return;
+    }
+
+    btnSubmit.disabled = true;
+    try {
+      await onSubmit({ tipo, data });
+      fecharModal();
+    } catch (erro) {
+      erroEl.textContent = erro.message || "Não foi possível salvar a avaliação.";
+      erroEl.hidden = false;
+      btnSubmit.disabled = false;
+    }
+  });
+}
+
+/**
+ * Modal — Sugerir Cronograma Semanal com IA (EXCLUSIVO de disciplinas da Faculdade).
+ */
+export function abrirModalSugerirCronogramaIA({
+  item,
+  onGerarSugestao,
+  onAplicarSugestao
+}) {
+  let horasSemana = 3;
+  let minutosSemana = 0;
+  let diasPreferenciais = [];
+  let sugestaoAtual = null;
+  let erroAtual = "";
+
+  function renderizarEtapaConfiguracao() {
+    const diasHtml = DIAS_SEMANA.map((dia) => {
+      const marcado = diasPreferenciais.includes(dia.valor);
+      return `
+        <label class="weekday-pill">
+          <input
+            type="checkbox"
+            name="aiPrefDays"
+            value="${dia.valor}"
+            ${marcado ? "checked" : ""}
+          >
+          <span>${escapeHtml(dia.sigla)}</span>
+        </label>
+      `;
+    }).join("");
+
+    abrirModal(
+      `Sugerir Cronograma com IA — ${item.titulo}`,
+      `
+        <form id="form-ai-schedule" class="modal-form">
+          <p class="text-muted text-sm">
+            Informe quantas horas por semana você deseja dedicar a esta disciplina. A IA vai considerar os módulos pendentes e as avaliações cadastradas para sugerir a distribuição ideal.
+          </p>
+
+          <div class="form-row-2">
+            <div class="form-field">
+              <label for="ai-sched-hours">Horas por semana</label>
+              <input
+                id="ai-sched-hours"
+                name="horas"
+                type="number"
+                min="0"
+                max="80"
+                step="1"
+                class="input-text"
+                value="${horasSemana}"
+                required
+              >
+            </div>
+            <div class="form-field">
+              <label for="ai-sched-minutes">Minutos adicionais</label>
+              <input
+                id="ai-sched-minutes"
+                name="minutos"
+                type="number"
+                min="0"
+                max="59"
+                step="1"
+                class="input-text"
+                value="${minutosSemana}"
+                required
+              >
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label>Dias preferenciais (opcional)</label>
+            <div class="weekday-grid">${diasHtml}</div>
+            <small class="text-muted">
+              Se nenhum dia for marcado, a IA escolherá os melhores dias da semana.
+            </small>
+          </div>
+
+          <div id="ai-sched-error" class="alert alert-error" ${erroAtual ? "" : "hidden"}>
+            ${escapeHtml(erroAtual)}
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+            <button type="submit" id="btn-generate-ai-schedule" class="btn btn-ai">
+              Gerar Sugestão com IA
+            </button>
+          </div>
+        </form>
+      `
+    );
+
+    const form = document.getElementById("form-ai-schedule");
+    const erroEl = document.getElementById("ai-sched-error");
+    const btnGen = document.getElementById("btn-generate-ai-schedule");
+
+    form.querySelector("[data-close-modal]").addEventListener("click", fecharModal);
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      erroEl.hidden = true;
+      erroAtual = "";
+
+      horasSemana = Number.parseInt(document.getElementById("ai-sched-hours").value, 10) || 0;
+      minutosSemana = Number.parseInt(document.getElementById("ai-sched-minutes").value, 10) || 0;
+      diasPreferenciais = Array.from(
+        form.querySelectorAll('input[name="aiPrefDays"]:checked')
+      ).map((el) => Number(el.value));
+
+      const totalMinSemana = horasMinutosParaTotalMinutos(horasSemana, minutosSemana);
+      if (horasSemana < 0 || minutosSemana < 0 || minutosSemana > 59 || totalMinSemana <= 0) {
+        erroEl.textContent = "Informe um tempo semanal válido maior que zero (minutos entre 0 e 59).";
+        erroEl.hidden = false;
+        return;
+      }
+
+      btnGen.disabled = true;
+      btnGen.textContent = "Gerando sugestão...";
+
+      try {
+        sugestaoAtual = await onGerarSugestao({
+          minutosSemanais: totalMinSemana,
+          diasPreferenciais
+        });
+        renderizarEtapaResultado();
+      } catch (erro) {
+        erroAtual = erro.message || "Não foi possível gerar a sugestão com IA.";
+        erroEl.textContent = erroAtual;
+        erroEl.hidden = false;
+        btnGen.disabled = false;
+        btnGen.textContent = "Gerar Sugestão com IA";
+      }
+    });
+  }
+
+  function renderizarEtapaResultado() {
+    const mapaNomes = new Map(DIAS_SEMANA.map((d) => [d.valor, d.nome]));
+    const nomesDias = sugestaoAtual.diasSemana
+      .map((d) => mapaNomes.get(d) || String(d))
+      .join(", ");
+    const totalSemanalCalculado =
+      sugestaoAtual.diasSemana.length * sugestaoAtual.minutosPorDia;
+
+    abrirModal(
+      `Sugestão de Cronograma — ${item.titulo}`,
+      `
+        <div class="modal-form">
+          <div class="restore-summary">
+            <div><strong>Dias sugeridos:</strong> ${escapeHtml(nomesDias)}</div>
+            <div><strong>Meta diária:</strong> ${formatarMinutos(sugestaoAtual.minutosPorDia)} por dia</div>
+            <div><strong>Total semanal:</strong> ${formatarMinutos(totalSemanalCalculado)}</div>
+          </div>
+
+          <div class="alert alert-info">
+            <strong>Por que essa distribuição:</strong> ${escapeHtml(sugestaoAtual.justificativa)}
+          </div>
+
+          <div id="ai-sched-apply-error" class="alert alert-error" hidden></div>
+
+          <div class="modal-actions modal-actions-spread">
+            <button type="button" id="btn-ai-sched-back" class="btn btn-secondary">
+              &larr; Ajustar opções
+            </button>
+            <div class="actions-inline">
+              <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+              <button type="button" id="btn-apply-ai-schedule" class="btn btn-primary">
+                Aplicar nesta disciplina
+              </button>
+            </div>
+          </div>
+        </div>
+      `
+    );
+
+    const erroEl = document.getElementById("ai-sched-apply-error");
+    const btnBack = document.getElementById("btn-ai-sched-back");
+    const btnApply = document.getElementById("btn-apply-ai-schedule");
+
+    modalBody.querySelector("[data-close-modal]").addEventListener("click", fecharModal);
+    btnBack.addEventListener("click", renderizarEtapaConfiguracao);
+
+    btnApply.addEventListener("click", async () => {
+      erroEl.hidden = true;
+      btnApply.disabled = true;
+      btnBack.disabled = true;
+      btnApply.textContent = "Aplicando...";
+
+      try {
+        await onAplicarSugestao({
+          diasSemana: sugestaoAtual.diasSemana,
+          minutosPorDia: sugestaoAtual.minutosPorDia
+        });
+        fecharModal();
+      } catch (erro) {
+        erroEl.textContent = erro.message || "Não foi possível aplicar o cronograma.";
+        erroEl.hidden = false;
+        btnApply.disabled = false;
+        btnBack.disabled = false;
+        btnApply.textContent = "Aplicar nesta disciplina";
+      }
+    });
+  }
+
+  renderizarEtapaConfiguracao();
 }

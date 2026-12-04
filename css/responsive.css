@@ -242,6 +242,31 @@
   .history-card-header .btn {
     width: 100%;
   }
+
+  .timer-idle-layout,
+  .timer-active-layout,
+  .timer-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .timer-start-col,
+  .timer-controls {
+    width: 100%;
+  }
+
+  .timer-controls .btn,
+  .timer-start-col .btn {
+    flex: 1 1 130px;
+  }
+
+  .timer-global-inner .btn {
+    width: 100%;
+  }
+
+  .exam-row {
+    flex-wrap: wrap;
+  }
 }
 
 @media (max-width: 420px) {

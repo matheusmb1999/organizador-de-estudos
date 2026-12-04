@@ -1333,6 +1333,220 @@
   text-decoration: none;
 }
 
+/* --- Barra Global do Cronometro (quando navegando em outra tela) --- */
+.timer-global-bar {
+  background-color: var(--color-surface-alt);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.timer-global-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.timer-global-info {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.timer-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background-color: var(--color-success);
+  box-shadow: 0 0 0 3px var(--color-success-bg);
+  animation: timer-pulse 1.6s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+.timer-dot-paused {
+  background-color: var(--color-warn-text);
+  box-shadow: 0 0 0 3px var(--color-warn-bg);
+  animation: none;
+}
+
+@keyframes timer-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.timer-global-time {
+  font-family: var(--font-mono);
+  font-size: 0.96rem;
+}
+
+.timer-global-name {
+  font-size: 0.9rem;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* --- Cartao Compacto do Cronometro de Estudos --- */
+.timer-card {
+  padding: 1.15rem 1.35rem;
+}
+
+.timer-card-active {
+  border-color: var(--color-info-border);
+  background-color: var(--color-surface);
+}
+
+.timer-card-break {
+  border-color: var(--color-warn-border);
+}
+
+.timer-header,
+.timer-idle-layout,
+.timer-active-layout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.timer-setup-col,
+.timer-display-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.timer-mode-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.timer-start-col,
+.timer-clock-row {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.timer-clock {
+  font-family: var(--font-mono);
+  font-size: 1.85rem;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+}
+
+.timer-clock-idle {
+  color: var(--color-text-muted);
+}
+
+.timer-other-msg {
+  margin: 0.25rem 0 0;
+}
+
+/* --- Avaliacoes e Proximas Avaliacoes (EXCLUSIVO Faculdade) --- */
+.exam-list,
+.upcoming-exams-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.exam-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-alt);
+}
+
+.exam-info {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.upcoming-exam-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.upcoming-exam-row:hover {
+  border-color: var(--color-primary);
+  background-color: var(--color-surface-hover);
+}
+
+.upcoming-exam-subject {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.exam-date-pill {
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-subtle);
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.exam-type-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.exam-type-av {
+  background-color: var(--color-error-bg);
+  color: var(--color-error-text);
+}
+
+.exam-type-avs {
+  background-color: var(--color-warn-bg);
+  color: var(--color-warn-text);
+}
+
+.exam-type-simulado {
+  background-color: var(--color-info-bg);
+  color: var(--color-info-text);
+}
+
 /* --- Spinner --- */
 .spinner {
   width: 32px;
