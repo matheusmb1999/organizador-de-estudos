@@ -4,6 +4,7 @@ import {
   escapeHtml,
   formatarDataBR,
   formatarMinutos,
+  formatarResumoCronograma,
   ordenarLogsMaisRecentes,
   somarMinutosPorItem
 } from "./logic.js";
@@ -152,6 +153,7 @@ export function renderizarDetalhe(container, state) {
   const finalizado = item.status === "finalizado";
   const labelTipo = item.tipo === "curso" ? "Curso Complementar" : "Disciplina";
   const labelUnidadePlural = item.tipo === "curso" ? "aulas" : "modulos";
+  const resumoCronograma = formatarResumoCronograma(item.cronograma);
 
   const semestreDoItem =
     item.tipo === "faculdade"
@@ -237,6 +239,22 @@ export function renderizarDetalhe(container, state) {
           </button>
           <button
             type="button"
+            class="btn btn-ai"
+            data-action="open-import-ai"
+            data-item-id="${escapeHtml(item.id)}"
+          >
+            Importar Plano com IA
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary"
+            data-action="open-edit-schedule"
+            data-item-id="${escapeHtml(item.id)}"
+          >
+            Editar Cronograma
+          </button>
+          <button
+            type="button"
             class="btn btn-secondary"
             data-action="toggle-item-status"
             data-item-id="${escapeHtml(item.id)}"
@@ -276,6 +294,21 @@ export function renderizarDetalhe(container, state) {
         <div class="stat-box detail-hours-box">
           <span class="stat-label">Total Estudado</span>
           <strong class="stat-value">${formatarMinutos(totalMinutos)}</strong>
+        </div>
+
+        <div class="stat-box detail-schedule-box">
+          <span class="stat-label">Cronograma Diario</span>
+          <strong class="schedule-value">
+            ${resumoCronograma ? escapeHtml(resumoCronograma) : "Nao definido"}
+          </strong>
+          <button
+            type="button"
+            class="btn-link"
+            data-action="open-edit-schedule"
+            data-item-id="${escapeHtml(item.id)}"
+          >
+            ${resumoCronograma ? "Alterar meta e dias" : "Definir meta e dias"}
+          </button>
         </div>
       </div>
     </section>

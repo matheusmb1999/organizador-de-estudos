@@ -1,29 +1,36 @@
 // Modais da Fase 2: Registrar Horas, Semestre, Data Fim, Historico Arquivado e Novo/Editar Item
 import {
+  DIAS_SEMANA,
   escapeHtml,
   formatarDataBR,
   formatarMinutos,
+  gerarId,
   hojeISO,
+  horasMinutosParaTotalMinutos,
+  normalizarCronograma,
   ordenarSemestres,
   somarMinutosPorSemestre
 } from "./logic.js";
 import { formatarDataHoraBackup } from "./backup.js";
+import { LIMITE_CARACTERES_PLANO } from "./ai.js";
 
 const modalBackdrop = document.getElementById("modal-backdrop");
+const modalDialog = modalBackdrop.querySelector(".modal-dialog");
 const modalTitle = document.getElementById("modal-title");
 const modalBody = document.getElementById("modal-body");
 const btnCloseModal = document.getElementById("btn-close-modal");
 
 /**
- * Abre o modal generico com titulo e conteudo HTML.
+ * Abre o modal generico com titulo, conteudo HTML e opcao de largura ampliada.
  */
-function abrirModal(titulo, conteudoHtml) {
+function abrirModal(titulo, conteudoHtml, { larguraGrande = false } = {}) {
   modalTitle.textContent = titulo;
   modalBody.innerHTML = conteudoHtml;
+  modalDialog.classList.toggle("modal-dialog-wide", Boolean(larguraGrande));
   modalBackdrop.hidden = false;
   document.body.classList.add("modal-open");
 
-  const primeiroCampo = modalBody.querySelector("input, select, button");
+  const primeiroCampo = modalBody.querySelector("textarea, input, select, button");
   if (primeiroCampo) {
     primeiroCampo.focus();
   }
@@ -35,6 +42,7 @@ function abrirModal(titulo, conteudoHtml) {
 export function fecharModal() {
   modalBackdrop.hidden = true;
   modalBody.innerHTML = "";
+  modalDialog.classList.remove("modal-dialog-wide");
   document.body.classList.remove("modal-open");
 }
 
@@ -651,4 +659,545 @@ export function abrirModalConfirmarRestauracao({ backupValidado, onConfirm }) {
       btnConfirm.textContent = "Sim, substituir dados atuais";
     }
   });
+}
+
+/**
+ * Modal — Editar Cronograma de Estudos de uma Disciplina ou Curso.
+ * Salva meta diaria em minutos inteiros e dias da semana (0..6).
+ */
+export function abrirModalCronograma({ item, onSubmit }) {
+  const atual = normalizarCronograma(item.cronograma);
+  const horasAtuais = Math.floor(atual.minutosPorDia / 60);
+  const minutosAtuais = atual.minutosPorDia % 60;
+
+  const diasHtml = DIAS_SEMANA.map((dia) => {
+    const marcado = atual.diasSemana.includes(dia.valor);
+    return `
+      <label class="weekday-pill">
+        <input
+          type="checkbox"
+          name="diasSemana"
+          value="${dia.valor}"
+          ${marcado ? "checked" : ""}
+        >
+        <span>${dia.sigla}</span>
+      </label>
+    `;
+  }).join("");
+
+  abrirModal(
+    `Cronograma — ${item.titulo}`,
+    `
+      <form id="form-schedule" class="modal-form">
+        <p class="text-muted text-sm">
+          Defina sua meta diaria de tempo e os dias da semana em que pretende estudar este item.
+        </p>
+
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="schedule-horas">Meta diaria (Horas)</label>
+            <input
+              id="schedule-horas"
+              name="horas"
+              type="number"
+              min="0"
+              max="24"
+              step="1"
+              class="input-text"
+              value="${horasAtuais}"
+              required
+            >
+          </div>
+          <div class="form-field">
+            <label for="schedule-minutos">Meta diaria (Minutos)</label>
+            <input
+              id="schedule-minutos"
+              name="minutos"
+              type="number"
+              min="0"
+              max="59"
+              step="1"
+              class="input-text"
+              value="${minutosAtuais}"
+              required
+            >
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label>Dias da Semana</label>
+          <div class="weekday-grid">${diasHtml}</div>
+        </div>
+
+        <div id="modal-form-error" class="alert alert-error" hidden></div>
+
+        <div class="modal-actions modal-actions-spread">
+          <button type="button" id="btn-clear-schedule" class="btn btn-danger-outline btn-sm">
+            Limpar Cronograma
+          </button>
+          <div class="actions-inline">
+            <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+            <button type="submit" id="btn-save-schedule" class="btn btn-primary">Salvar Cronograma</button>
+          </div>
+        </div>
+      </form>
+    `
+  );
+
+  const form = document.getElementById("form-schedule");
+  const erroEl = document.getElementById("modal-form-error");
+  const btnSave = document.getElementById("btn-save-schedule");
+  const btnClear = document.getElementById("btn-clear-schedule");
+
+  form.querySelector("[data-close-modal]").addEventListener("click", fecharModal);
+
+  btnClear.addEventListener("click", async () => {
+    erroEl.hidden = true;
+    btnClear.disabled = true;
+    btnSave.disabled = true;
+    try {
+      await onSubmit({ minutosPorDia: 0, diasSemana: [] });
+      fecharModal();
+    } catch (erro) {
+      erroEl.textContent = erro.message || "Nao foi possivel limpar o cronograma.";
+      erroEl.hidden = false;
+      btnClear.disabled = false;
+      btnSave.disabled = false;
+    }
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    erroEl.hidden = true;
+
+    const horas = Number.parseInt(document.getElementById("schedule-horas").value, 10) || 0;
+    const minutos = Number.parseInt(document.getElementById("schedule-minutos").value, 10) || 0;
+    const diasSelecionados = Array.from(
+      form.querySelectorAll('input[name="diasSemana"]:checked')
+    ).map((el) => Number(el.value));
+
+    if (horas < 0 || minutos < 0 || minutos > 59) {
+      erroEl.textContent = "Informe horas validas e minutos entre 0 e 59.";
+      erroEl.hidden = false;
+      return;
+    }
+
+    const totalMinutos = horasMinutosParaTotalMinutos(horas, minutos);
+
+    if (totalMinutos === 0 && diasSelecionados.length === 0) {
+      // Permite salvar vazio (sem cronograma)
+    } else if (totalMinutos === 0 || diasSelecionados.length === 0) {
+      erroEl.textContent =
+        "Informe uma meta diaria maior que zero e selecione ao menos um dia da semana (ou clique em Limpar Cronograma).";
+      erroEl.hidden = false;
+      return;
+    }
+
+    btnSave.disabled = true;
+    btnClear.disabled = true;
+    try {
+      await onSubmit(
+        normalizarCronograma({
+          minutosPorDia: totalMinutos,
+          diasSemana: diasSelecionados
+        })
+      );
+      fecharModal();
+    } catch (erro) {
+      erroEl.textContent = erro.message || "Nao foi possivel salvar o cronograma.";
+      erroEl.hidden = false;
+      btnSave.disabled = false;
+      btnClear.disabled = false;
+    }
+  });
+}
+
+/**
+ * Modal B — Importacao de Plano de Ensino com IA (Gemini) + Previa Editavel antes de salvar.
+ */
+export function abrirModalImportarPlanoIA({ item, onOrganizarComIA, onSalvarTemas }) {
+  const labelItem = item.tipo === "curso" ? "Curso" : "Disciplina";
+  const labelUnidade = item.tipo === "curso" ? "aula" : "modulo";
+  const labelUnidadePlural = item.tipo === "curso" ? "aulas" : "modulos";
+  const temTemasExistentes = Array.isArray(item.temas) && item.temas.length > 0;
+
+  // Estado local do modal: preserva o texto colado mesmo em caso de erro ou navegacao entre etapas
+  let textoColado = "";
+  let temasPrevia = [];
+  let modoSalvamento = "adicionar";
+  let mensagemErroEntrada = "";
+
+  function renderizarEtapaEntrada() {
+    const tamanhoAtual = textoColado.length;
+    const excedeuLimite = tamanhoAtual > LIMITE_CARACTERES_PLANO;
+
+    abrirModal(
+      `Importar Plano com IA — ${item.titulo}`,
+      `
+        <div class="modal-form">
+          <p class="text-muted text-sm">
+            Cole a ementa, plano de ensino ou lista de conteudos abaixo. A IA vai organizar em
+            <strong>Temas</strong> e <strong>${labelUnidadePlural}</strong> para voce revisar antes de salvar.
+          </p>
+
+          <div class="form-field">
+            <div class="field-label-row">
+              <label for="ai-plan-text">Plano de Ensino / Conteudo</label>
+              <span id="ai-char-counter" class="char-counter ${excedeuLimite ? "char-counter-over" : ""}">
+                ${tamanhoAtual.toLocaleString("pt-BR")} / ${LIMITE_CARACTERES_PLANO.toLocaleString("pt-BR")} caracteres
+              </span>
+            </div>
+            <textarea
+              id="ai-plan-text"
+              class="input-textarea"
+              rows="9"
+              placeholder="Cole aqui o plano de ensino da ${labelItem.toLowerCase()}..."
+            >${escapeHtml(textoColado)}</textarea>
+          </div>
+
+          <div id="ai-step1-error" class="alert alert-error" ${mensagemErroEntrada ? "" : "hidden"}>
+            ${escapeHtml(mensagemErroEntrada)}
+          </div>
+
+          <div class="modal-actions modal-actions-spread">
+            <button type="button" class="btn btn-secondary" data-close-modal>
+              Cancelar / Cadastrar Manualmente
+            </button>
+            <button
+              type="button"
+              id="btn-run-ai"
+              class="btn btn-ai"
+              ${excedeuLimite ? "disabled" : ""}
+            >
+              Organizar com IA
+            </button>
+          </div>
+        </div>
+      `,
+      { larguraGrande: true }
+    );
+
+    const textarea = document.getElementById("ai-plan-text");
+    const counterEl = document.getElementById("ai-char-counter");
+    const errorEl = document.getElementById("ai-step1-error");
+    const btnRun = document.getElementById("btn-run-ai");
+    const btnCancel = modalBody.querySelector("[data-close-modal]");
+
+    btnCancel.addEventListener("click", fecharModal);
+
+    textarea.addEventListener("input", () => {
+      textoColado = textarea.value;
+      const len = textoColado.length;
+      const over = len > LIMITE_CARACTERES_PLANO;
+      counterEl.textContent = `${len.toLocaleString("pt-BR")} / ${LIMITE_CARACTERES_PLANO.toLocaleString("pt-BR")} caracteres`;
+      counterEl.classList.toggle("char-counter-over", over);
+      btnRun.disabled = over;
+
+      if (over) {
+        errorEl.textContent = `O texto ultrapassou o limite de ${LIMITE_CARACTERES_PLANO.toLocaleString("pt-BR")} caracteres.`;
+        errorEl.hidden = false;
+      } else {
+        mensagemErroEntrada = "";
+        errorEl.hidden = true;
+      }
+    });
+
+    btnRun.addEventListener("click", async () => {
+      textoColado = textarea.value;
+      const textoLimpo = textoColado.trim();
+
+      if (!textoLimpo) {
+        errorEl.textContent = "Cole o texto do plano de ensino antes de continuar.";
+        errorEl.hidden = false;
+        textarea.focus();
+        return;
+      }
+
+      if (textoLimpo.length > LIMITE_CARACTERES_PLANO) {
+        errorEl.textContent = `Reduza o texto para ate ${LIMITE_CARACTERES_PLANO.toLocaleString("pt-BR")} caracteres.`;
+        errorEl.hidden = false;
+        return;
+      }
+
+      errorEl.hidden = true;
+      mensagemErroEntrada = "";
+      btnRun.disabled = true;
+      textarea.readOnly = true;
+      btnRun.textContent = "Organizando com IA...";
+
+      try {
+        const temasGerados = await onOrganizarComIA({
+          tipo: item.tipo,
+          titulo: item.titulo,
+          planoTexto: textoLimpo
+        });
+        temasPrevia = temasGerados;
+        renderizarEtapaPrevia();
+      } catch (erro) {
+        // Fallback seguro: texto permanece intacto no textarea
+        mensagemErroEntrada = erro.message || "Nao foi possivel organizar com IA.";
+        errorEl.textContent = mensagemErroEntrada;
+        errorEl.hidden = false;
+        btnRun.disabled = false;
+        textarea.readOnly = false;
+        btnRun.textContent = "Organizar com IA";
+      }
+    });
+  }
+
+  /**
+   * Sincroniza os valores digitados nos inputs da previa com o array temasPrevia
+   * antes de re-renderizar ou salvar.
+   */
+  function coletarEdicoesDaPrevia() {
+    const blocos = modalBody.querySelectorAll("[data-preview-theme-index]");
+    const atualizados = [];
+
+    blocos.forEach((bloco) => {
+      const idx = Number(bloco.dataset.previewThemeIndex);
+      const temaOriginal = temasPrevia[idx];
+      if (!temaOriginal) return;
+
+      const inputTituloTema = bloco.querySelector('[data-field="theme-title"]');
+      const inputsModulos = bloco.querySelectorAll('[data-field="module-title"]');
+
+      const modulos = Array.from(inputsModulos).map((inputMod, modIdx) => ({
+        id: temaOriginal.modulos[modIdx]?.id || gerarId(),
+        titulo: inputMod.value,
+        concluido: false
+      }));
+
+      atualizados.push({
+        id: temaOriginal.id || gerarId(),
+        titulo: inputTituloTema ? inputTituloTema.value : temaOriginal.titulo,
+        concluido: false,
+        modulos
+      });
+    });
+
+    temasPrevia = atualizados;
+
+    const radioModo = modalBody.querySelector('input[name="ai-save-mode"]:checked');
+    if (radioModo) {
+      modoSalvamento = radioModo.value;
+    }
+  }
+
+  function renderizarEtapaPrevia() {
+    const temasHtml =
+      temasPrevia.length > 0
+        ? temasPrevia
+            .map(
+              (tema, tIdx) => `
+                <div class="ai-preview-theme" data-preview-theme-index="${tIdx}">
+                  <div class="ai-preview-theme-header">
+                    <span class="badge">Tema ${tIdx + 1}</span>
+                    <input
+                      type="text"
+                      class="input-text"
+                      data-field="theme-title"
+                      value="${escapeHtml(tema.titulo)}"
+                      placeholder="Titulo do tema..."
+                    >
+                    <button
+                      type="button"
+                      class="btn-icon btn-icon-danger"
+                      data-preview-action="remove-theme"
+                      data-theme-index="${tIdx}"
+                    >
+                      Remover tema
+                    </button>
+                  </div>
+
+                  <div class="ai-preview-modules">
+                    ${tema.modulos
+                      .map(
+                        (mod, mIdx) => `
+                          <div class="ai-preview-module-row">
+                            <input
+                              type="text"
+                              class="input-text"
+                              data-field="module-title"
+                              value="${escapeHtml(mod.titulo)}"
+                              placeholder="Titulo do(a) ${labelUnidade}..."
+                            >
+                            <button
+                              type="button"
+                              class="btn-icon btn-icon-danger"
+                              data-preview-action="remove-module"
+                              data-theme-index="${tIdx}"
+                              data-module-index="${mIdx}"
+                            >
+                              Remover
+                            </button>
+                          </div>
+                        `
+                      )
+                      .join("")}
+
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      data-preview-action="add-module"
+                      data-theme-index="${tIdx}"
+                    >
+                      + Adicionar ${labelUnidade}
+                    </button>
+                  </div>
+                </div>
+              `
+            )
+            .join("")
+        : `<p class="text-muted text-sm">Nenhum tema na previa. Clique em "+ Adicionar tema" abaixo.</p>`;
+
+    const seletorModoHtml = temTemasExistentes
+      ? `
+        <div class="ai-save-mode-box">
+          <strong class="text-sm">Esta ${labelItem.toLowerCase()} ja possui temas cadastrados:</strong>
+          <div class="ai-save-mode-options">
+            <label class="radio-option">
+              <input
+                type="radio"
+                name="ai-save-mode"
+                value="adicionar"
+                ${modoSalvamento === "adicionar" ? "checked" : ""}
+              >
+              <span>Adicionar aos temas existentes</span>
+            </label>
+            <label class="radio-option">
+              <input
+                type="radio"
+                name="ai-save-mode"
+                value="substituir"
+                ${modoSalvamento === "substituir" ? "checked" : ""}
+              >
+              <span>Substituir os temas atuais</span>
+            </label>
+          </div>
+        </div>
+      `
+      : "";
+
+    abrirModal(
+      `Previa Editavel — ${item.titulo}`,
+      `
+        <div class="modal-form">
+          <div class="alert alert-info">
+            Revise os temas e ${labelUnidadePlural} gerados pela IA. Voce pode renomear, remover ou adicionar itens antes de salvar.
+          </div>
+
+          <div class="ai-preview-list">${temasHtml}</div>
+
+          <div>
+            <button type="button" class="btn btn-secondary btn-sm" data-preview-action="add-theme">
+              + Adicionar Tema
+            </button>
+          </div>
+
+          ${seletorModoHtml}
+
+          <div id="ai-step2-error" class="alert alert-error" hidden></div>
+
+          <div class="modal-actions modal-actions-spread">
+            <button type="button" id="btn-ai-back" class="btn btn-secondary">
+              &larr; Voltar ao texto
+            </button>
+            <div class="actions-inline">
+              <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+              <button type="button" id="btn-ai-save" class="btn btn-primary">
+                Salvar na ${labelItem}
+              </button>
+            </div>
+          </div>
+        </div>
+      `,
+      { larguraGrande: true }
+    );
+
+    const errorEl = document.getElementById("ai-step2-error");
+    const btnBack = document.getElementById("btn-ai-back");
+    const btnSave = document.getElementById("btn-ai-save");
+    const btnCancel = modalBody.querySelector("[data-close-modal]");
+
+    btnCancel.addEventListener("click", fecharModal);
+
+    btnBack.addEventListener("click", () => {
+      coletarEdicoesDaPrevia();
+      renderizarEtapaEntrada();
+    });
+
+    modalBody.querySelectorAll("[data-preview-action]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        coletarEdicoesDaPrevia();
+        const acao = btn.dataset.previewAction;
+        const tIdx = Number(btn.dataset.themeIndex);
+        const mIdx = Number(btn.dataset.moduleIndex);
+
+        if (acao === "add-theme") {
+          temasPrevia.push({
+            id: gerarId(),
+            titulo: "",
+            concluido: false,
+            modulos: []
+          });
+        } else if (acao === "remove-theme") {
+          temasPrevia.splice(tIdx, 1);
+        } else if (acao === "add-module" && temasPrevia[tIdx]) {
+          temasPrevia[tIdx].modulos.push({
+            id: gerarId(),
+            titulo: "",
+            concluido: false
+          });
+        } else if (acao === "remove-module" && temasPrevia[tIdx]) {
+          temasPrevia[tIdx].modulos.splice(mIdx, 1);
+        }
+
+        renderizarEtapaPrevia();
+      });
+    });
+
+    btnSave.addEventListener("click", async () => {
+      coletarEdicoesDaPrevia();
+      errorEl.hidden = true;
+
+      // Remove temas e modulos deixados em branco pelo usuario
+      const temasLimpos = temasPrevia
+        .map((t) => ({
+          id: t.id || gerarId(),
+          titulo: t.titulo.trim(),
+          concluido: false,
+          modulos: t.modulos
+            .map((m) => ({
+              id: m.id || gerarId(),
+              titulo: m.titulo.trim(),
+              concluido: false
+            }))
+            .filter((m) => m.titulo.length > 0)
+        }))
+        .filter((t) => t.titulo.length > 0);
+
+      if (temasLimpos.length === 0) {
+        errorEl.textContent = "Adicione ao menos um tema com titulo valido antes de salvar.";
+        errorEl.hidden = false;
+        return;
+      }
+
+      btnSave.disabled = true;
+      btnBack.disabled = true;
+      btnSave.textContent = "Salvando...";
+
+      try {
+        await onSalvarTemas(temasLimpos, temTemasExistentes ? modoSalvamento : "adicionar");
+        fecharModal();
+      } catch (erro) {
+        errorEl.textContent = erro.message || "Nao foi possivel salvar os temas no Firestore.";
+        errorEl.hidden = false;
+        btnSave.disabled = false;
+        btnBack.disabled = false;
+        btnSave.textContent = `Salvar na ${labelItem}`;
+      }
+    });
+  }
+
+  renderizarEtapaEntrada();
 }

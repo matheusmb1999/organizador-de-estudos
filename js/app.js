@@ -22,6 +22,7 @@ import {
   adicionarTema,
   alternarModulo,
   alternarTema,
+  aplicarTemasImportados,
   editarModulo,
   editarTema,
   excluirModulo,
@@ -32,8 +33,10 @@ import { renderizarDashboard } from "./ui-dashboard.js";
 import { renderizarDetalhe } from "./ui-detail.js";
 import {
   abrirModalConfirmarRestauracao,
+  abrirModalCronograma,
   abrirModalEditarDataFim,
   abrirModalHistoricoSemestres,
+  abrirModalImportarPlanoIA,
   abrirModalItem,
   abrirModalNovoSemestre,
   abrirModalRegistrarHoras
@@ -43,6 +46,7 @@ import {
   lerEValidarArquivoBackup,
   restaurarBackupUsuario
 } from "./backup.js";
+import { organizarPlanoComIA, traduzirErroIA } from "./ai.js";
 
 // --- Referencias de DOM fixas ---
 const telaCarregando = document.getElementById("screen-loading");
@@ -74,7 +78,8 @@ const state = {
   selectedItemId: null,
   selectedCourseYear: new Date().getFullYear(),
   courseStatusFilter: "todos",
-  expandedThemeIds: new Set()
+  expandedThemeIds: new Set(),
+  scheduleExpanded: false
 };
 
 let bannerTimeoutId = null;
@@ -410,6 +415,40 @@ async function handleExcluirLog(logId) {
   }
 }
 
+async function handleSalvarCronograma(itemId, cronograma) {
+  const uid = state.user.uid;
+  const item = state.studyItems.find((i) => i.id === itemId);
+  if (!item) return;
+
+  await atualizarItemEstudo(uid, item.id, { cronograma });
+  item.cronograma = cronograma;
+  renderizar();
+
+  const temMeta = cronograma.minutosPorDia > 0 && cronograma.diasSemana.length > 0;
+  exibirBanner(
+    "success",
+    temMeta
+      ? `Cronograma de "${item.titulo}" atualizado.`
+      : `Cronograma de "${item.titulo}" removido.`
+  );
+}
+
+async function handleSalvarTemasImportados(itemId, temasRevisados, modo) {
+  const item = state.studyItems.find((i) => i.id === itemId);
+  if (!item) return;
+
+  const resultado = aplicarTemasImportados(item, temasRevisados, modo);
+  temasRevisados.forEach((t) => {
+    if (t.id) state.expandedThemeIds.add(t.id);
+  });
+
+  await persistirAlteracaoTemas(item, resultado);
+  exibirBanner(
+    "success",
+    `${temasRevisados.length} tema(s) salvo(s) em "${item.titulo}".`
+  );
+}
+
 function abrirFluxoRegistrarHoras(tipoPreferido, itemIdPreferido = null) {
   const tipo = tipoPreferido || (state.activeTab === "cursos" ? "curso" : "faculdade");
   abrirModalRegistrarHoras({
@@ -590,6 +629,34 @@ appView.addEventListener("click", async (event) => {
       break;
     }
 
+    case "open-import-ai": {
+      const item = state.studyItems.find((i) => i.id === actionEl.dataset.itemId);
+      if (!item) break;
+      abrirModalImportarPlanoIA({
+        item,
+        onOrganizarComIA: async (dados) => {
+          try {
+            return await organizarPlanoComIA(dados);
+          } catch (erro) {
+            throw new Error(traduzirErroIA(erro));
+          }
+        },
+        onSalvarTemas: (temasRevisados, modo) =>
+          handleSalvarTemasImportados(item.id, temasRevisados, modo)
+      });
+      break;
+    }
+
+    case "open-edit-schedule": {
+      const item = state.studyItems.find((i) => i.id === actionEl.dataset.itemId);
+      if (!item) break;
+      abrirModalCronograma({
+        item,
+        onSubmit: (cronograma) => handleSalvarCronograma(item.id, cronograma)
+      });
+      break;
+    }
+
     case "rename-item": {
       const item = state.studyItems.find((i) => i.id === actionEl.dataset.itemId);
       if (!item) break;
@@ -744,12 +811,18 @@ appView.addEventListener("change", async (event) => {
   }
 });
 
-// Preserva o estado aberto/fechado de cada acordeao (<details>)
+// Preserva o estado aberto/fechado de cada acordeao (<details>) e do Cronograma da Semana
 appView.addEventListener(
   "toggle",
   (event) => {
     const details = event.target;
     if (!(details instanceof HTMLDetailsElement)) return;
+
+    if (details.hasAttribute("data-schedule-panel")) {
+      state.scheduleExpanded = details.open;
+      return;
+    }
+
     const temaId = details.dataset.temaId;
     if (!temaId) return;
 

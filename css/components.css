@@ -202,6 +202,15 @@
   background-color: #b91c1c;
 }
 
+.btn-ai {
+  background-color: #7c3aed;
+  color: #ffffff;
+}
+
+.btn-ai:hover:not(:disabled) {
+  background-color: #6d28d9;
+}
+
 .btn-link {
   border: none;
   background: none;
@@ -706,6 +715,10 @@
   border: 1px solid var(--color-border);
 }
 
+.modal-dialog-wide {
+  max-width: 720px;
+}
+
 .modal-header {
   display: flex;
   align-items: center;
@@ -860,6 +873,302 @@
 .restore-summary-list {
   margin: 0.15rem 0 0;
   padding-left: 1.25rem;
+}
+
+/* --- Cronograma de Estudos (Fase 4) --- */
+.card-schedule-meta {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.schedule-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #4338ca;
+  background-color: #eef2ff;
+}
+
+.detail-schedule-box {
+  min-width: 210px;
+}
+
+.schedule-value {
+  font-size: 0.98rem;
+  line-height: 1.3;
+}
+
+.schedule-collapsible {
+  padding: 0;
+  overflow: hidden;
+}
+
+.schedule-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  cursor: pointer;
+  list-style: none;
+  background-color: var(--color-surface);
+}
+
+.schedule-summary::-webkit-details-marker {
+  display: none;
+}
+
+.schedule-summary:hover {
+  background-color: var(--color-surface-alt);
+}
+
+.schedule-summary-title {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.schedule-chevron {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-right: 2px solid var(--color-text-muted);
+  border-bottom: 2px solid var(--color-text-muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.schedule-collapsible[open] .schedule-chevron {
+  transform: rotate(45deg);
+}
+
+.schedule-collapsible-body {
+  padding: 1rem 1.25rem 1.25rem;
+  border-top: 1px solid var(--color-border);
+  background-color: var(--color-surface-alt);
+}
+
+.weekly-schedule-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+
+.schedule-day-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.schedule-day-empty {
+  opacity: 0.72;
+}
+
+.schedule-day-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.92rem;
+}
+
+.schedule-day-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.schedule-day-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface-alt);
+  font-family: inherit;
+  font-size: 0.84rem;
+  color: var(--color-text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.schedule-day-item:hover {
+  border-color: var(--color-primary);
+}
+
+.schedule-day-item-title {
+  overflow-wrap: anywhere;
+}
+
+.schedule-day-item-done .schedule-day-item-title {
+  text-decoration: line-through;
+  color: var(--color-text-muted);
+}
+
+.weekday-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.weekday-pill {
+  position: relative;
+  cursor: pointer;
+}
+
+.weekday-pill input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.weekday-pill span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 0.25rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface-alt);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.weekday-pill input:checked + span {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
+}
+
+.weekday-pill input:focus-visible + span {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* --- Modal B: Importacao com IA e Previa Editavel (Fase 4) --- */
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.char-counter {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.char-counter-over {
+  color: var(--color-error-text);
+}
+
+.input-textarea {
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-family: inherit;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: var(--color-text);
+  background-color: var(--color-surface);
+  resize: vertical;
+}
+
+.input-textarea:focus {
+  outline: 2px solid var(--color-primary-soft);
+  border-color: var(--color-primary);
+}
+
+.ai-preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-right: 0.2rem;
+}
+
+.ai-preview-theme {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-alt);
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.ai-preview-theme-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ai-preview-theme-header .input-text {
+  font-weight: 600;
+}
+
+.ai-preview-modules {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--color-border);
+}
+
+.ai-preview-module-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.ai-save-mode-box {
+  background-color: var(--color-surface-alt);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 0.8rem 0.95rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.ai-save-mode-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.radio-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.modal-actions-spread {
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
 }
 
 /* --- Spinner --- */

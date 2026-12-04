@@ -3,7 +3,7 @@ import {
   onAuthStateChanged,
   signInWithPopup,
   signOut
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import { auth, googleProvider } from "./firebase-config.js";
 
 /**

@@ -1,11 +1,15 @@
-// Configuracao central do Firebase (SDK v10+ via CDN ES Modules)
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, GoogleAuthProvider } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+// Configuracao central do Firebase (SDK v13+ via CDN ES Modules)
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { getAuth, GoogleAuthProvider } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import {
+  getAI,
+  GoogleAIBackend
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-ai.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDwIzCzqB4YkHo6-ZYKOhMtZzp0LDnmMXE",
@@ -29,4 +33,9 @@ export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({
     tabManager: persistentMultipleTabManager()
   })
+});
+
+// Inicializa o Firebase AI Logic conectado a Gemini Developer API (camada gratuita)
+export const ai = getAI(app, {
+  backend: new GoogleAIBackend()
 });

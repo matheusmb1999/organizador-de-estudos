@@ -2,9 +2,12 @@
 import {
   calcularContadorSemestre,
   calcularProgressoItem,
+  construirCronogramaSemanal,
+  cronogramaEstaDefinido,
   escapeHtml,
   formatarDataBR,
   formatarMinutos,
+  formatarResumoCronograma,
   listarAnosDisponiveisCursos,
   somarMinutosPorAnoCursos,
   somarMinutosPorItem,
@@ -20,6 +23,7 @@ function renderizarCartaoItem(item, studyLogs) {
   const minutosItem = somarMinutosPorItem(studyLogs, item.id);
   const finalizado = item.status === "finalizado";
   const labelUnidade = item.tipo === "curso" ? "aulas" : "modulos";
+  const resumoCronograma = formatarResumoCronograma(item.cronograma);
 
   const resumoUnidades =
     progresso.totalModulos > 0
@@ -54,11 +58,94 @@ function renderizarCartaoItem(item, studyLogs) {
         </div>
       </div>
 
+      ${
+        resumoCronograma
+          ? `<div class="card-schedule-meta">
+               <span class="schedule-badge">Meta: ${escapeHtml(resumoCronograma)}</span>
+             </div>`
+          : ""
+      }
+
       <div class="study-card-footer">
         <span class="text-muted">${resumoUnidades}</span>
         <span class="hours-pill">${formatarMinutos(minutosItem)}</span>
       </div>
     </article>
+  `;
+}
+
+/**
+ * Renderiza o bloco recolhivel do Cronograma da Semana na aba Faculdade.
+ */
+function renderizarBlocoCronogramaSemanal(disciplinas, aberto) {
+  const gradeSemanal = construirCronogramaSemanal(disciplinas);
+  const disciplinasComMeta = disciplinas.filter((d) => cronogramaEstaDefinido(d.cronograma)).length;
+  const totalMinutosSemana = gradeSemanal.reduce((soma, dia) => soma + dia.totalMinutos, 0);
+
+  const resumoTopo =
+    disciplinasComMeta > 0
+      ? `${disciplinasComMeta} disciplina(s) com meta · ${formatarMinutos(totalMinutosSemana)}/semana`
+      : "Nenhuma meta diaria configurada ainda";
+
+  const corpoHtml =
+    disciplinasComMeta === 0
+      ? `<p class="text-muted text-sm empty-inline">
+           Abra qualquer disciplina abaixo e clique em <strong>Editar Cronograma</strong> para definir sua meta diaria e os dias de estudo.
+         </p>`
+      : `<div class="weekly-schedule-grid">
+          ${gradeSemanal
+            .map(({ dia, itens, totalMinutos }) => {
+              const itensHtml =
+                itens.length > 0
+                  ? `<ul class="schedule-day-list">
+                      ${itens
+                        .map(
+                          (disc) => `
+                            <li>
+                              <button
+                                type="button"
+                                class="schedule-day-item ${disc.finalizado ? "schedule-day-item-done" : ""}"
+                                data-action="open-item"
+                                data-item-id="${escapeHtml(disc.id)}"
+                              >
+                                <span class="schedule-day-item-title">${escapeHtml(disc.titulo)}</span>
+                                <span class="hours-pill">${formatarMinutos(disc.minutosPorDia)}</span>
+                              </button>
+                            </li>
+                          `
+                        )
+                        .join("")}
+                    </ul>`
+                  : `<p class="text-muted text-sm empty-inline">Livre</p>`;
+
+              return `
+                <div class="schedule-day-card ${itens.length === 0 ? "schedule-day-empty" : ""}">
+                  <div class="schedule-day-header">
+                    <strong>${escapeHtml(dia.nome)}</strong>
+                    <span class="badge ${totalMinutos > 0 ? "" : "badge-neutral"}">
+                      ${formatarMinutos(totalMinutos)}
+                    </span>
+                  </div>
+                  ${itensHtml}
+                </div>
+              `;
+            })
+            .join("")}
+        </div>`;
+
+  return `
+    <details class="card schedule-collapsible" data-schedule-panel ${aberto ? "open" : ""}>
+      <summary class="schedule-summary">
+        <div class="schedule-summary-title">
+          <span class="schedule-chevron" aria-hidden="true"></span>
+          <strong>Cronograma da Semana</strong>
+        </div>
+        <span class="text-muted text-sm">${escapeHtml(resumoTopo)}</span>
+      </summary>
+      <div class="schedule-collapsible-body">
+        ${corpoHtml}
+      </div>
+    </details>
   `;
 }
 
@@ -185,6 +272,8 @@ function renderizarAbaFaculdade(state) {
         </div>
       </div>
     </section>
+
+    ${renderizarBlocoCronogramaSemanal(disciplinas, Boolean(state.scheduleExpanded))}
 
     ${gradeHtml}
   `;

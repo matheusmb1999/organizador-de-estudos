@@ -419,3 +419,141 @@ export function ordenarLogsMaisRecentes(logs) {
     return msB - msA;
   });
 }
+
+/**
+ * Aplica temas importados (ex.: da Previa Editavel da IA) ao item de estudo
+ * e recalcula o progresso em cascata.
+ * - modo "adicionar": mantem os temas existentes e anexa os novos ao final.
+ * - modo "substituir": substitui os temas atuais pelos revisados.
+ * - Se algum tema/modulo importado estiver em aberto e o item estiver "finalizado",
+ *   o item retorna automaticamente para "em_andamento".
+ */
+export function aplicarTemasImportados(item, temasImportados, modo = "adicionar") {
+  const novosTemas = (Array.isArray(temasImportados) ? temasImportados : [])
+    .map((tema) => {
+      const titulo = String(tema?.titulo ?? "").trim();
+      if (!titulo) return null;
+
+      const modulos = (Array.isArray(tema.modulos) ? tema.modulos : [])
+        .map((mod) => {
+          const tituloMod = String(mod?.titulo ?? "").trim();
+          if (!tituloMod) return null;
+          return {
+            id: mod.id || gerarId(),
+            titulo: tituloMod,
+            concluido: Boolean(mod.concluido)
+          };
+        })
+        .filter(Boolean);
+
+      const temaNormalizado = {
+        id: tema.id || gerarId(),
+        titulo,
+        concluido: modulos.length > 0 ? modulos.every((m) => m.concluido) : Boolean(tema.concluido),
+        modulos
+      };
+
+      return temaNormalizado;
+    })
+    .filter(Boolean);
+
+  const temasExistentes = modo === "substituir" ? [] : clonarTemas(item.temas);
+  const temasFinais = [...temasExistentes, ...novosTemas];
+
+  let status = item.status || "em_andamento";
+  const existePendenciaNosNovos = novosTemas.some(
+    (t) => !t.concluido || t.modulos.some((m) => !m.concluido)
+  );
+
+  if (existePendenciaNosNovos && status === "finalizado") {
+    status = "em_andamento";
+  }
+
+  return { temas: temasFinais, status };
+}
+
+// --- Regras de Cronograma de Estudos (Fase 4) ---
+
+export const DIAS_SEMANA = [
+  { valor: 1, sigla: "Seg", nome: "Segunda-feira" },
+  { valor: 2, sigla: "Ter", nome: "Terca-feira" },
+  { valor: 3, sigla: "Qua", nome: "Quarta-feira" },
+  { valor: 4, sigla: "Qui", nome: "Quinta-feira" },
+  { valor: 5, sigla: "Sex", nome: "Sexta-feira" },
+  { valor: 6, sigla: "Sab", nome: "Sabado" },
+  { valor: 0, sigla: "Dom", nome: "Domingo" }
+];
+
+/**
+ * Normaliza o objeto cronograma garantindo minutosPorDia inteiro >= 0 e diasSemana validos (0..6).
+ */
+export function normalizarCronograma(cronograma) {
+  const minutosPorDia = Math.max(0, Math.round(Number(cronograma?.minutosPorDia) || 0));
+  const diasBrutos = Array.isArray(cronograma?.diasSemana) ? cronograma.diasSemana : [];
+  const ordemValida = new Set(DIAS_SEMANA.map((d) => d.valor));
+  const diasUnicos = Array.from(
+    new Set(diasBrutos.map((d) => Number(d)).filter((d) => ordemValida.has(d)))
+  );
+
+  // Ordena conforme DIAS_SEMANA (Seg -> Dom)
+  const indicePorDia = new Map(DIAS_SEMANA.map((d, idx) => [d.valor, idx]));
+  diasUnicos.sort((a, b) => indicePorDia.get(a) - indicePorDia.get(b));
+
+  return {
+    minutosPorDia,
+    diasSemana: diasUnicos
+  };
+}
+
+/**
+ * Indica se o cronograma possui meta de tempo > 0 e ao menos um dia selecionado.
+ */
+export function cronogramaEstaDefinido(cronograma) {
+  const norm = normalizarCronograma(cronograma);
+  return norm.minutosPorDia > 0 && norm.diasSemana.length > 0;
+}
+
+/**
+ * Retorna um resumo legivel do cronograma (ex.: "1h 30m/dia · Seg, Qua, Sex") ou null se vazio.
+ */
+export function formatarResumoCronograma(cronograma) {
+  const norm = normalizarCronograma(cronograma);
+  if (norm.minutosPorDia <= 0 || norm.diasSemana.length === 0) {
+    return null;
+  }
+
+  const mapaSigla = new Map(DIAS_SEMANA.map((d) => [d.valor, d.sigla]));
+  const siglas = norm.diasSemana.map((d) => mapaSigla.get(d)).join(", ");
+  return `${formatarMinutos(norm.minutosPorDia)}/dia · ${siglas}`;
+}
+
+/**
+ * Monta a grade semanal de cronograma para as disciplinas de um semestre.
+ * Retorna uma lista de 7 dias (Seg a Dom) com as disciplinas planejadas e o total de minutos do dia.
+ */
+export function construirCronogramaSemanal(disciplinas) {
+  const lista = Array.isArray(disciplinas) ? disciplinas : [];
+
+  return DIAS_SEMANA.map((dia) => {
+    const itensDoDia = lista
+      .filter((disc) => {
+        const norm = normalizarCronograma(disc.cronograma);
+        return norm.minutosPorDia > 0 && norm.diasSemana.includes(dia.valor);
+      })
+      .map((disc) => ({
+        id: disc.id,
+        titulo: disc.titulo,
+        minutosPorDia: normalizarCronograma(disc.cronograma).minutosPorDia,
+        finalizado: disc.status === "finalizado"
+      }))
+      .sort((a, b) => a.titulo.localeCompare(b.titulo, "pt-BR"));
+
+    const totalMinutos = itensDoDia.reduce((soma, item) => soma + item.minutosPorDia, 0);
+
+    return {
+      dia,
+      itens: itensDoDia,
+      totalMinutos
+    };
+  });
+}

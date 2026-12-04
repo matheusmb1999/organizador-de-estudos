@@ -6,7 +6,7 @@ import {
   serverTimestamp,
   Timestamp,
   writeBatch
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { db } from "./firebase-config.js";
 import { carregarDadosUsuario, salvarPreferencias } from "./db.js";
 import { hojeISO } from "./logic.js";
