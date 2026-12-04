@@ -1,4 +1,4 @@
-// Modais da Fase 2: Registrar Horas, Semestre, Data Fim, Historico Arquivado e Novo/Editar Item
+// Modais do sistema: Horas, Semestres, Historico/Backup, Cronograma, Finalizar Curso e IA
 import {
   DIAS_SEMANA,
   escapeHtml,
@@ -8,6 +8,7 @@ import {
   hojeISO,
   horasMinutosParaTotalMinutos,
   normalizarCronograma,
+  obterRotulosTipo,
   ordenarSemestres,
   somarMinutosPorSemestre
 } from "./logic.js";
@@ -140,13 +141,13 @@ export function abrirModalRegistrarHoras({
   function popularItens(tipo, selecionarId = null) {
     const lista = obterItensPorTipo(tipo);
     if (lista.length === 0) {
-      selectItem.innerHTML = `<option value="">Nenhum item disponivel</option>`;
+      selectItem.innerHTML = `<option value="">Nenhum item disponível</option>`;
       selectItem.disabled = true;
       btnSubmit.disabled = true;
       hintItem.textContent =
         tipo === "faculdade"
-          ? "Crie um semestre ativo e ao menos uma disciplina antes de lancar horas."
-          : "Cadastre ao menos um curso complementar antes de lancar horas.";
+          ? "Crie um semestre ativo e ao menos uma disciplina antes de lançar horas."
+          : "Cadastre ao menos um curso complementar antes de lançar horas.";
       hintItem.hidden = false;
       return;
     }
@@ -181,13 +182,13 @@ export function abrirModalRegistrarHoras({
     const minutos = Number.parseInt(document.getElementById("log-minutos").value, 10) || 0;
 
     if (!itemId) {
-      erroEl.textContent = "Selecione uma disciplina ou curso.";
+      erroEl.textContent = "Selecione uma disciplina ou um curso.";
       erroEl.hidden = false;
       return;
     }
 
     if (horas < 0 || minutos < 0 || minutos > 59 || horas * 60 + minutos <= 0) {
-      erroEl.textContent = "Informe um tempo valido maior que zero (minutos entre 0 e 59).";
+      erroEl.textContent = "Informe um tempo válido maior que zero (minutos entre 0 e 59).";
       erroEl.hidden = false;
       return;
     }
@@ -197,7 +198,7 @@ export function abrirModalRegistrarHoras({
       await onSubmit({ tipo, itemId, data, horas, minutos });
       fecharModal();
     } catch (erro) {
-      erroEl.textContent = erro.message || "Nao foi possivel salvar o registro.";
+      erroEl.textContent = erro.message || "Não foi possível salvar o registro.";
       erroEl.hidden = false;
       btnSubmit.disabled = false;
     }
@@ -221,7 +222,7 @@ export function abrirModalNovoSemestre({ temSemestreAtivo, onSubmit }) {
 
         <div class="form-row-2">
           <div class="form-field">
-            <label for="sem-inicio">Data de Inicio</label>
+            <label for="sem-inicio">Data de Início</label>
             <input id="sem-inicio" name="dataInicio" type="date" class="input-text" value="${hoje}" required>
           </div>
           <div class="form-field">
@@ -233,7 +234,7 @@ export function abrirModalNovoSemestre({ temSemestreAtivo, onSubmit }) {
         ${
           temSemestreAtivo
             ? `<p class="text-muted text-sm">
-                 Ao criar este semestre como ativo, o semestre anterior sera movido para o <strong>Historico Arquivado</strong> com todas as suas disciplinas e horas preservadas.
+                 Ao criar este semestre como ativo, o semestre anterior será movido para o <strong>Histórico Arquivado</strong> com todas as suas disciplinas e horas preservadas.
                </p>`
             : ""
         }
@@ -269,7 +270,7 @@ export function abrirModalNovoSemestre({ temSemestreAtivo, onSubmit }) {
     }
 
     if (dataFim < dataInicio) {
-      erroEl.textContent = "A data de fim nao pode ser anterior a data de inicio.";
+      erroEl.textContent = "A data de fim não pode ser anterior à data de início.";
       erroEl.hidden = false;
       return;
     }
@@ -279,7 +280,7 @@ export function abrirModalNovoSemestre({ temSemestreAtivo, onSubmit }) {
       await onSubmit({ nome, dataInicio, dataFim });
       fecharModal();
     } catch (erro) {
-      erroEl.textContent = erro.message || "Nao foi possivel criar o semestre.";
+      erroEl.textContent = erro.message || "Não foi possível criar o semestre.";
       erroEl.hidden = false;
       btnSubmit.disabled = false;
     }
@@ -295,7 +296,7 @@ export function abrirModalEditarDataFim({ semester, onSubmit }) {
     `
       <form id="form-edit-end-date" class="modal-form">
         <p class="text-muted text-sm">
-          Caso o calendario da faculdade seja prorrogado, altere a data final abaixo. O contador regressivo sera atualizado automaticamente.
+          Caso o calendário da faculdade seja prorrogado, altere a data final abaixo. O contador regressivo será atualizado automaticamente.
         </p>
 
         <div class="form-field">
@@ -332,7 +333,7 @@ export function abrirModalEditarDataFim({ semester, onSubmit }) {
 
     const dataFim = document.getElementById("edit-data-fim").value;
     if (!dataFim) {
-      erroEl.textContent = "Selecione uma data valida.";
+      erroEl.textContent = "Selecione uma data válida.";
       erroEl.hidden = false;
       return;
     }
@@ -342,7 +343,7 @@ export function abrirModalEditarDataFim({ semester, onSubmit }) {
       await onSubmit(dataFim);
       fecharModal();
     } catch (erro) {
-      erroEl.textContent = erro.message || "Nao foi possivel atualizar a data.";
+      erroEl.textContent = erro.message || "Não foi possível atualizar a data.";
       erroEl.hidden = false;
       btnSubmit.disabled = false;
     }
@@ -350,9 +351,15 @@ export function abrirModalEditarDataFim({ semester, onSubmit }) {
 }
 
 /**
- * Modal — Novo ou Renomear Item de Estudo (Disciplina ou Curso).
+ * Modal — Criar ou Renomear Item (Disciplina, Curso, Semestre, Tema, Modulo ou Aula).
  */
-export function abrirModalItem({ tituloModal, valorInicial = "", placeholder = "", labelBotao = "Salvar", onSubmit }) {
+export function abrirModalItem({
+  tituloModal,
+  valorInicial = "",
+  placeholder = "",
+  labelBotao = "Salvar",
+  onSubmit
+}) {
   abrirModal(
     tituloModal,
     `
@@ -392,7 +399,7 @@ export function abrirModalItem({ tituloModal, valorInicial = "", placeholder = "
 
     const titulo = document.getElementById("item-titulo").value.trim();
     if (!titulo) {
-      erroEl.textContent = "Informe um nome valido.";
+      erroEl.textContent = "Informe um nome válido.";
       erroEl.hidden = false;
       return;
     }
@@ -402,7 +409,79 @@ export function abrirModalItem({ tituloModal, valorInicial = "", placeholder = "
       await onSubmit(titulo);
       fecharModal();
     } catch (erro) {
-      erroEl.textContent = erro.message || "Nao foi possivel salvar.";
+      erroEl.textContent = erro.message || "Não foi possível salvar.";
+      erroEl.hidden = false;
+      btnSubmit.disabled = false;
+    }
+  });
+}
+
+/**
+ * Modal — Informar Ano de Conclusao ao marcar um Curso como finalizado.
+ */
+export function abrirModalFinalizarCurso({ curso, onSubmit }) {
+  const anoPadrao = curso.anoConclusao || new Date().getFullYear();
+
+  abrirModal(
+    `Finalizar Curso — ${curso.titulo}`,
+    `
+      <form id="form-finish-course" class="modal-form">
+        <p class="text-muted text-sm">
+          Informe o ano em que você concluiu este curso. Você pode informar o ano atual ou um ano anterior para manter seu histórico organizado.
+        </p>
+
+        <div class="form-field">
+          <label for="course-finish-year">Ano de conclusão</label>
+          <input
+            id="course-finish-year"
+            name="anoConclusao"
+            type="number"
+            min="1950"
+            max="2100"
+            step="1"
+            class="input-text"
+            value="${escapeHtml(anoPadrao)}"
+            required
+          >
+        </div>
+
+        <div id="modal-form-error" class="alert alert-error" hidden></div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" id="btn-confirm-finish-course" class="btn btn-primary">
+            Confirmar Conclusão
+          </button>
+        </div>
+      </form>
+    `
+  );
+
+  const form = document.getElementById("form-finish-course");
+  const erroEl = document.getElementById("modal-form-error");
+  const btnSubmit = document.getElementById("btn-confirm-finish-course");
+
+  form.querySelector("[data-close-modal]").addEventListener("click", fecharModal);
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    erroEl.hidden = true;
+
+    const valorBruto = document.getElementById("course-finish-year").value.trim();
+    const ano = Number.parseInt(valorBruto, 10);
+
+    if (!/^\d{4}$/.test(valorBruto) || Number.isNaN(ano) || ano < 1950 || ano > 2100) {
+      erroEl.textContent = "Informe um ano de conclusão válido com 4 dígitos (entre 1950 e 2100).";
+      erroEl.hidden = false;
+      return;
+    }
+
+    btnSubmit.disabled = true;
+    try {
+      await onSubmit(ano);
+      fecharModal();
+    } catch (erro) {
+      erroEl.textContent = erro.message || "Não foi possível finalizar o curso.";
       erroEl.hidden = false;
       btnSubmit.disabled = false;
     }
@@ -416,6 +495,8 @@ export function abrirModalHistoricoSemestres({
   state,
   onSelectItem,
   onActivateSemester,
+  onRenameSemester,
+  onDeleteSemester,
   onExportBackup,
   onSelectBackupFile
 }) {
@@ -427,7 +508,7 @@ export function abrirModalHistoricoSemestres({
 
   const listaHtml =
     arquivados.length === 0
-      ? `<p class="text-muted text-sm">Ainda nao ha semestres arquivados.</p>`
+      ? `<p class="text-muted text-sm">Ainda não há semestres arquivados.</p>`
       : arquivados
           .map((sem) => {
             const disciplinas = studyItems
@@ -449,7 +530,7 @@ export function abrirModalHistoricoSemestres({
                             >
                               <span>${escapeHtml(d.titulo)}</span>
                               <span class="status-pill ${d.status === "finalizado" ? "status-done" : "status-active"}">
-                                ${d.status === "finalizado" ? "Finalizado" : "Em andamento"}
+                                ${d.status === "finalizado" ? "Finalizada" : "Em andamento"}
                               </span>
                             </button>
                           </li>
@@ -457,7 +538,7 @@ export function abrirModalHistoricoSemestres({
                       )
                       .join("")}
                   </ul>`
-                : `<p class="text-muted text-sm">Sem disciplinas cadastradas neste semestre.</p>`;
+                : `<p class="text-muted text-sm">Nenhuma disciplina cadastrada neste semestre.</p>`;
 
             return `
               <div class="history-card">
@@ -465,17 +546,33 @@ export function abrirModalHistoricoSemestres({
                   <div>
                     <strong>${escapeHtml(sem.nome)}</strong>
                     <div class="text-muted text-sm">
-                      ${formatarDataBR(sem.dataInicio)} ate ${formatarDataBR(sem.dataFim)}
+                      ${formatarDataBR(sem.dataInicio)} até ${formatarDataBR(sem.dataFim)}
                       &middot; ${formatarMinutos(minutosSem)}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    class="btn btn-secondary btn-sm"
-                    data-activate-semester="${escapeHtml(sem.id)}"
-                  >
-                    Tornar Ativo
-                  </button>
+                  <div class="actions-inline history-card-actions">
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      data-activate-semester="${escapeHtml(sem.id)}"
+                    >
+                      Tornar Ativo
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      data-rename-semester="${escapeHtml(sem.id)}"
+                    >
+                      Renomear
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-danger-outline btn-sm"
+                      data-delete-semester="${escapeHtml(sem.id)}"
+                    >
+                      Excluir definitivamente
+                    </button>
+                  </div>
                 </div>
                 ${itensHtml}
               </div>
@@ -484,13 +581,13 @@ export function abrirModalHistoricoSemestres({
           .join("");
 
   abrirModal(
-    "Historico e Backup",
+    "Histórico e Backup",
     `
       <section class="backup-panel">
         <div class="backup-panel-header">
           <h3 class="modal-subtitle">Backup Local (.json)</h3>
           <p class="text-muted text-sm">
-            Ultimo backup: <strong id="modal-last-backup">${escapeHtml(textoUltimoBackup)}</strong>
+            Último backup: <strong id="modal-last-backup">${escapeHtml(textoUltimoBackup)}</strong>
           </p>
         </div>
 
@@ -522,7 +619,8 @@ export function abrirModalHistoricoSemestres({
       <div class="modal-actions">
         <button type="button" class="btn btn-secondary" data-close-modal>Fechar</button>
       </div>
-    `
+    `,
+    { larguraGrande: true }
   );
 
   modalBody.querySelector("[data-close-modal]").addEventListener("click", fecharModal);
@@ -549,10 +647,10 @@ export function abrirModalHistoricoSemestres({
       lastBackupEl.textContent = formatarDataHoraBackup(resultado.ultimoBackupEm);
       mostrarFeedbackBackup(
         "success",
-        `Backup "${resultado.nomeArquivo}" baixado (${resultado.totais.semesters} semestre(s), ${resultado.totais.studyItems} disciplina(s)/curso(s), ${resultado.totais.studyLogs} registro(s) de horas).`
+        `Backup "${resultado.nomeArquivo}" baixado (${resultado.totais.semesters} semestres, ${resultado.totais.studyItems} itens de estudo, ${resultado.totais.studyLogs} registros de horas).`
       );
     } catch (erro) {
-      mostrarFeedbackBackup("error", erro.message || "Nao foi possivel exportar o backup.");
+      mostrarFeedbackBackup("error", erro.message || "Não foi possível exportar o backup.");
     } finally {
       btnExport.disabled = false;
       btnExport.textContent = "Exportar Backup (.json)";
@@ -573,7 +671,7 @@ export function abrirModalHistoricoSemestres({
     try {
       await onSelectBackupFile(arquivo);
     } catch (erro) {
-      mostrarFeedbackBackup("error", erro.message || "Arquivo de backup invalido.");
+      mostrarFeedbackBackup("error", erro.message || "Arquivo de backup inválido.");
       btnImport.disabled = false;
     }
   });
@@ -594,6 +692,83 @@ export function abrirModalHistoricoSemestres({
       fecharModal();
     });
   });
+
+  modalBody.querySelectorAll("[data-rename-semester]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const semesterId = btn.dataset.renameSemester;
+      onRenameSemester(semesterId);
+    });
+  });
+
+  modalBody.querySelectorAll("[data-delete-semester]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const semesterId = btn.dataset.deleteSemester;
+      onDeleteSemester(semesterId);
+    });
+  });
+}
+
+/**
+ * Modal de confirmacao explicita antes de excluir definitivamente um semestre arquivado.
+ */
+export function abrirModalConfirmarExclusaoSemestre({ semester, qtdDisciplinas, onConfirm }) {
+  const textoDisciplinas =
+    qtdDisciplinas === 0
+      ? "Nenhuma disciplina vinculada."
+      : qtdDisciplinas === 1
+        ? "1 disciplina vinculada (e seus temas, módulos e registros de horas)."
+        : `${qtdDisciplinas} disciplinas vinculadas (e todos os seus temas, módulos e registros de horas).`;
+
+  abrirModal(
+    "Excluir Semestre Definitivamente",
+    `
+      <div class="modal-form">
+        <div class="alert alert-error">
+          <strong>Atenção:</strong> esta ação é permanente e não pode ser desfeita.
+          O semestre <strong>${escapeHtml(semester.nome)}</strong> e todas as disciplinas vinculadas a ele serão apagados definitivamente.
+        </div>
+
+        <div class="restore-summary">
+          <div><strong>Semestre:</strong> ${escapeHtml(semester.nome)}</div>
+          <div><strong>Período:</strong> ${formatarDataBR(semester.dataInicio)} até ${formatarDataBR(semester.dataFim)}</div>
+          <div><strong>Itens que serão removidos:</strong> ${escapeHtml(textoDisciplinas)}</div>
+        </div>
+
+        <div id="delete-semester-error" class="alert alert-error" hidden></div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="button" id="btn-confirm-delete-semester" class="btn btn-danger">
+            Excluir definitivamente
+          </button>
+        </div>
+      </div>
+    `
+  );
+
+  const btnCancel = modalBody.querySelector("[data-close-modal]");
+  const btnConfirm = document.getElementById("btn-confirm-delete-semester");
+  const erroEl = document.getElementById("delete-semester-error");
+
+  btnCancel.addEventListener("click", fecharModal);
+
+  btnConfirm.addEventListener("click", async () => {
+    erroEl.hidden = true;
+    btnConfirm.disabled = true;
+    btnCancel.disabled = true;
+    btnConfirm.textContent = "Excluindo...";
+
+    try {
+      await onConfirm();
+      fecharModal();
+    } catch (erro) {
+      erroEl.textContent = erro.message || "Não foi possível excluir o semestre.";
+      erroEl.hidden = false;
+      btnConfirm.disabled = false;
+      btnCancel.disabled = false;
+      btnConfirm.textContent = "Excluir definitivamente";
+    }
+  });
 }
 
 /**
@@ -602,25 +777,25 @@ export function abrirModalHistoricoSemestres({
 export function abrirModalConfirmarRestauracao({ backupValidado, onConfirm }) {
   const dataExportacao = backupValidado.exportadoEm
     ? formatarDataHoraBackup(backupValidado.exportadoEm)
-    : "Nao informada";
+    : "Não informada";
 
   abrirModal(
-    "Confirmar Restauracao de Backup",
+    "Confirmar Restauração de Backup",
     `
       <div class="modal-form">
         <div class="alert alert-error">
-          <strong>Atencao:</strong> esta acao vai apagar e substituir todos os seus dados atuais
+          <strong>Atenção:</strong> esta ação vai apagar e substituir todos os seus dados atuais
           (semestres, disciplinas, cursos, progresso e registros de horas) pelos dados do arquivo selecionado.
         </div>
 
         <div class="restore-summary">
           <div><strong>Arquivo:</strong> ${escapeHtml(backupValidado.nomeArquivo)}</div>
           <div><strong>Exportado em:</strong> ${escapeHtml(dataExportacao)}</div>
-          <div><strong>Conteudo encontrado:</strong></div>
+          <div><strong>Conteúdo encontrado:</strong></div>
           <ul class="restore-summary-list">
-            <li>${backupValidado.resumo.semesters} semestre(s)</li>
-            <li>${backupValidado.resumo.studyItems} disciplina(s) e curso(s)</li>
-            <li>${backupValidado.resumo.studyLogs} registro(s) de horas</li>
+            <li>${backupValidado.resumo.semesters} semestres</li>
+            <li>${backupValidado.resumo.studyItems} disciplinas e cursos</li>
+            <li>${backupValidado.resumo.studyLogs} registros de horas</li>
           </ul>
         </div>
 
@@ -666,6 +841,7 @@ export function abrirModalConfirmarRestauracao({ backupValidado, onConfirm }) {
  * Salva meta diaria em minutos inteiros e dias da semana (0..6).
  */
 export function abrirModalCronograma({ item, onSubmit }) {
+  const rotulos = obterRotulosTipo(item.tipo);
   const atual = normalizarCronograma(item.cronograma);
   const horasAtuais = Math.floor(atual.minutosPorDia / 60);
   const minutosAtuais = atual.minutosPorDia % 60;
@@ -680,7 +856,7 @@ export function abrirModalCronograma({ item, onSubmit }) {
           value="${dia.valor}"
           ${marcado ? "checked" : ""}
         >
-        <span>${dia.sigla}</span>
+        <span>${escapeHtml(dia.sigla)}</span>
       </label>
     `;
   }).join("");
@@ -690,12 +866,12 @@ export function abrirModalCronograma({ item, onSubmit }) {
     `
       <form id="form-schedule" class="modal-form">
         <p class="text-muted text-sm">
-          Defina sua meta diaria de tempo e os dias da semana em que pretende estudar este item.
+          Defina sua meta diária de tempo e os dias da semana em que pretende estudar ${escapeHtml(rotulos.esteItem)}.
         </p>
 
         <div class="form-row-2">
           <div class="form-field">
-            <label for="schedule-horas">Meta diaria (Horas)</label>
+            <label for="schedule-horas">Meta diária (Horas)</label>
             <input
               id="schedule-horas"
               name="horas"
@@ -709,7 +885,7 @@ export function abrirModalCronograma({ item, onSubmit }) {
             >
           </div>
           <div class="form-field">
-            <label for="schedule-minutos">Meta diaria (Minutos)</label>
+            <label for="schedule-minutos">Meta diária (Minutos)</label>
             <input
               id="schedule-minutos"
               name="minutos"
@@ -759,7 +935,7 @@ export function abrirModalCronograma({ item, onSubmit }) {
       await onSubmit({ minutosPorDia: 0, diasSemana: [] });
       fecharModal();
     } catch (erro) {
-      erroEl.textContent = erro.message || "Nao foi possivel limpar o cronograma.";
+      erroEl.textContent = erro.message || "Não foi possível limpar o cronograma.";
       erroEl.hidden = false;
       btnClear.disabled = false;
       btnSave.disabled = false;
@@ -777,7 +953,7 @@ export function abrirModalCronograma({ item, onSubmit }) {
     ).map((el) => Number(el.value));
 
     if (horas < 0 || minutos < 0 || minutos > 59) {
-      erroEl.textContent = "Informe horas validas e minutos entre 0 e 59.";
+      erroEl.textContent = "Informe horas válidas e minutos entre 0 e 59.";
       erroEl.hidden = false;
       return;
     }
@@ -788,7 +964,7 @@ export function abrirModalCronograma({ item, onSubmit }) {
       // Permite salvar vazio (sem cronograma)
     } else if (totalMinutos === 0 || diasSelecionados.length === 0) {
       erroEl.textContent =
-        "Informe uma meta diaria maior que zero e selecione ao menos um dia da semana (ou clique em Limpar Cronograma).";
+        "Informe uma meta diária maior que zero e selecione ao menos um dia da semana (ou clique em Limpar Cronograma).";
       erroEl.hidden = false;
       return;
     }
@@ -804,7 +980,7 @@ export function abrirModalCronograma({ item, onSubmit }) {
       );
       fecharModal();
     } catch (erro) {
-      erroEl.textContent = erro.message || "Nao foi possivel salvar o cronograma.";
+      erroEl.textContent = erro.message || "Não foi possível salvar o cronograma.";
       erroEl.hidden = false;
       btnSave.disabled = false;
       btnClear.disabled = false;
@@ -816,9 +992,7 @@ export function abrirModalCronograma({ item, onSubmit }) {
  * Modal B — Importacao de Plano de Ensino com IA (Gemini) + Previa Editavel antes de salvar.
  */
 export function abrirModalImportarPlanoIA({ item, onOrganizarComIA, onSalvarTemas }) {
-  const labelItem = item.tipo === "curso" ? "Curso" : "Disciplina";
-  const labelUnidade = item.tipo === "curso" ? "aula" : "modulo";
-  const labelUnidadePlural = item.tipo === "curso" ? "aulas" : "modulos";
+  const rotulos = obterRotulosTipo(item.tipo);
   const temTemasExistentes = Array.isArray(item.temas) && item.temas.length > 0;
 
   // Estado local do modal: preserva o texto colado mesmo em caso de erro ou navegacao entre etapas
@@ -836,13 +1010,13 @@ export function abrirModalImportarPlanoIA({ item, onOrganizarComIA, onSalvarTema
       `
         <div class="modal-form">
           <p class="text-muted text-sm">
-            Cole a ementa, plano de ensino ou lista de conteudos abaixo. A IA vai organizar em
-            <strong>Temas</strong> e <strong>${labelUnidadePlural}</strong> para voce revisar antes de salvar.
+            Cole a ementa, o plano de ensino ou a lista de conteúdos abaixo. A IA vai organizar em
+            <strong>Temas</strong> e <strong>${escapeHtml(rotulos.unidadePluralMaiuscula)}</strong> para você revisar antes de salvar.
           </p>
 
           <div class="form-field">
             <div class="field-label-row">
-              <label for="ai-plan-text">Plano de Ensino / Conteudo</label>
+              <label for="ai-plan-text">Plano de Ensino / Conteúdo</label>
               <span id="ai-char-counter" class="char-counter ${excedeuLimite ? "char-counter-over" : ""}">
                 ${tamanhoAtual.toLocaleString("pt-BR")} / ${LIMITE_CARACTERES_PLANO.toLocaleString("pt-BR")} caracteres
               </span>
@@ -851,7 +1025,7 @@ export function abrirModalImportarPlanoIA({ item, onOrganizarComIA, onSalvarTema
               id="ai-plan-text"
               class="input-textarea"
               rows="9"
-              placeholder="Cole aqui o plano de ensino da ${labelItem.toLowerCase()}..."
+              placeholder="Cole aqui o plano de ensino ${escapeHtml(rotulos.preposicaoDe)}..."
             >${escapeHtml(textoColado)}</textarea>
           </div>
 
@@ -914,7 +1088,7 @@ export function abrirModalImportarPlanoIA({ item, onOrganizarComIA, onSalvarTema
       }
 
       if (textoLimpo.length > LIMITE_CARACTERES_PLANO) {
-        errorEl.textContent = `Reduza o texto para ate ${LIMITE_CARACTERES_PLANO.toLocaleString("pt-BR")} caracteres.`;
+        errorEl.textContent = `Reduza o texto para até ${LIMITE_CARACTERES_PLANO.toLocaleString("pt-BR")} caracteres.`;
         errorEl.hidden = false;
         return;
       }
@@ -935,7 +1109,7 @@ export function abrirModalImportarPlanoIA({ item, onOrganizarComIA, onSalvarTema
         renderizarEtapaPrevia();
       } catch (erro) {
         // Fallback seguro: texto permanece intacto no textarea
-        mensagemErroEntrada = erro.message || "Nao foi possivel organizar com IA.";
+        mensagemErroEntrada = erro.message || "Não foi possível organizar com IA.";
         errorEl.textContent = mensagemErroEntrada;
         errorEl.hidden = false;
         btnRun.disabled = false;
@@ -997,7 +1171,7 @@ export function abrirModalImportarPlanoIA({ item, onOrganizarComIA, onSalvarTema
                       class="input-text"
                       data-field="theme-title"
                       value="${escapeHtml(tema.titulo)}"
-                      placeholder="Titulo do tema..."
+                      placeholder="Título do tema..."
                     >
                     <button
                       type="button"
@@ -1019,7 +1193,7 @@ export function abrirModalImportarPlanoIA({ item, onOrganizarComIA, onSalvarTema
                               class="input-text"
                               data-field="module-title"
                               value="${escapeHtml(mod.titulo)}"
-                              placeholder="Titulo do(a) ${labelUnidade}..."
+                              placeholder="${escapeHtml(rotulos.tituloUnidadePlaceholder)}"
                             >
                             <button
                               type="button"
@@ -1041,19 +1215,19 @@ export function abrirModalImportarPlanoIA({ item, onOrganizarComIA, onSalvarTema
                       data-preview-action="add-module"
                       data-theme-index="${tIdx}"
                     >
-                      + Adicionar ${labelUnidade}
+                      ${escapeHtml(rotulos.adicionarUnidade)}
                     </button>
                   </div>
                 </div>
               `
             )
             .join("")
-        : `<p class="text-muted text-sm">Nenhum tema na previa. Clique em "+ Adicionar tema" abaixo.</p>`;
+        : `<p class="text-muted text-sm">Nenhum tema na prévia. Clique em "+ Adicionar Tema" abaixo.</p>`;
 
     const seletorModoHtml = temTemasExistentes
       ? `
         <div class="ai-save-mode-box">
-          <strong class="text-sm">Esta ${labelItem.toLowerCase()} ja possui temas cadastrados:</strong>
+          <strong class="text-sm">${escapeHtml(rotulos.artigoMaiusculo)} ${escapeHtml(rotulos.substantivoMinusculo)} já possui temas cadastrados:</strong>
           <div class="ai-save-mode-options">
             <label class="radio-option">
               <input
@@ -1079,11 +1253,11 @@ export function abrirModalImportarPlanoIA({ item, onOrganizarComIA, onSalvarTema
       : "";
 
     abrirModal(
-      `Previa Editavel — ${item.titulo}`,
+      `Prévia Editável — ${item.titulo}`,
       `
         <div class="modal-form">
           <div class="alert alert-info">
-            Revise os temas e ${labelUnidadePlural} gerados pela IA. Voce pode renomear, remover ou adicionar itens antes de salvar.
+            Revise os temas e ${escapeHtml(rotulos.artigoUnidadePlural)} gerados pela IA. Você pode renomear, remover ou adicionar itens antes de salvar.
           </div>
 
           <div class="ai-preview-list">${temasHtml}</div>
@@ -1105,7 +1279,7 @@ export function abrirModalImportarPlanoIA({ item, onOrganizarComIA, onSalvarTema
             <div class="actions-inline">
               <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
               <button type="button" id="btn-ai-save" class="btn btn-primary">
-                Salvar na ${labelItem}
+                ${escapeHtml(rotulos.salvarEm)}
               </button>
             </div>
           </div>
@@ -1177,7 +1351,7 @@ export function abrirModalImportarPlanoIA({ item, onOrganizarComIA, onSalvarTema
         .filter((t) => t.titulo.length > 0);
 
       if (temasLimpos.length === 0) {
-        errorEl.textContent = "Adicione ao menos um tema com titulo valido antes de salvar.";
+        errorEl.textContent = "Adicione ao menos um tema com título válido antes de salvar.";
         errorEl.hidden = false;
         return;
       }
@@ -1190,11 +1364,11 @@ export function abrirModalImportarPlanoIA({ item, onOrganizarComIA, onSalvarTema
         await onSalvarTemas(temasLimpos, temTemasExistentes ? modoSalvamento : "adicionar");
         fecharModal();
       } catch (erro) {
-        errorEl.textContent = erro.message || "Nao foi possivel salvar os temas no Firestore.";
+        errorEl.textContent = erro.message || "Não foi possível salvar os temas no Firestore.";
         errorEl.hidden = false;
         btnSave.disabled = false;
         btnBack.disabled = false;
-        btnSave.textContent = `Salvar na ${labelItem}`;
+        btnSave.textContent = rotulos.salvarEm;
       }
     });
   }

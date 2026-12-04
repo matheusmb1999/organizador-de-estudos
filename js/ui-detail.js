@@ -5,19 +5,19 @@ import {
   formatarDataBR,
   formatarMinutos,
   formatarResumoCronograma,
+  obterRotulosTipo,
   ordenarLogsMaisRecentes,
   somarMinutosPorItem
 } from "./logic.js";
 
 /**
- * Renderiza um tema em acordeao (<details>) com seus modulos/aulas e formulario inline.
+ * Renderiza um tema em acordeao (<details>) com seta indicativa, badge contextual e modulos/aulas.
  */
 function renderizarTemaAcordeao(tema, item, expandedThemeIds) {
+  const rotulos = obterRotulosTipo(item.tipo);
   const modulos = Array.isArray(tema.modulos) ? tema.modulos : [];
   const concluidos = modulos.filter((m) => Boolean(m.concluido)).length;
   const aberto = expandedThemeIds.has(tema.id);
-  const labelUnidade = item.tipo === "curso" ? "aula" : "modulo";
-  const labelUnidadePlural = item.tipo === "curso" ? "aulas" : "modulos";
 
   const modulosHtml =
     modulos.length > 0
@@ -40,7 +40,7 @@ function renderizarTemaAcordeao(tema, item, expandedThemeIds) {
                     <button
                       type="button"
                       class="btn-icon"
-                      title="Editar ${labelUnidade}"
+                      title="${escapeHtml(rotulos.editarUnidade)}"
                       data-action="edit-module"
                       data-tema-id="${escapeHtml(tema.id)}"
                       data-modulo-id="${escapeHtml(modulo.id)}"
@@ -50,7 +50,7 @@ function renderizarTemaAcordeao(tema, item, expandedThemeIds) {
                     <button
                       type="button"
                       class="btn-icon btn-icon-danger"
-                      title="Excluir ${labelUnidade}"
+                      title="${escapeHtml(rotulos.excluirUnidade)}"
                       data-action="delete-module"
                       data-tema-id="${escapeHtml(tema.id)}"
                       data-modulo-id="${escapeHtml(modulo.id)}"
@@ -63,7 +63,7 @@ function renderizarTemaAcordeao(tema, item, expandedThemeIds) {
             )
             .join("")}
         </ul>`
-      : `<p class="text-muted text-sm empty-inline">Nenhum(a) ${labelUnidade} neste tema ainda.</p>`;
+      : `<p class="text-muted text-sm empty-inline">${escapeHtml(rotulos.nenhumaUnidadeCadastrada)}</p>`;
 
   return `
     <details
@@ -73,22 +73,27 @@ function renderizarTemaAcordeao(tema, item, expandedThemeIds) {
     >
       <summary class="theme-summary">
         <div class="theme-summary-left">
+          <span class="theme-chevron" aria-hidden="true"></span>
           <input
             type="checkbox"
             class="theme-checkbox"
             data-action="toggle-theme"
             data-tema-id="${escapeHtml(tema.id)}"
             ${tema.concluido ? "checked" : ""}
-            aria-label="Marcar tema ${escapeHtml(tema.titulo)} como concluido"
+            aria-label="Marcar tema ${escapeHtml(tema.titulo)} como concluído"
           >
           <span class="theme-title">${escapeHtml(tema.titulo)}</span>
         </div>
 
         <div class="theme-summary-right">
-          <span class="status-pill ${tema.concluido ? "status-done" : "status-active"}">
-            ${tema.concluido ? "Concluido" : "Em andamento"}
+          <span class="theme-toggle-hint" aria-hidden="true">
+            <span class="hint-closed">${escapeHtml(rotulos.verUnidades)}</span>
+            <span class="hint-open">Ocultar</span>
           </span>
-          <span class="text-muted text-sm">${concluidos}/${modulos.length} ${labelUnidadePlural}</span>
+          <span class="status-pill ${tema.concluido ? "status-done" : "status-active"}">
+            ${tema.concluido ? "Concluído" : "Em andamento"}
+          </span>
+          <span class="text-muted text-sm">${concluidos}/${modulos.length} ${escapeHtml(rotulos.unidadePlural)}</span>
           <button
             type="button"
             class="btn-icon"
@@ -116,7 +121,7 @@ function renderizarTemaAcordeao(tema, item, expandedThemeIds) {
             type="text"
             name="titulo"
             class="input-text"
-            placeholder="Novo(a) ${labelUnidade}..."
+            placeholder="${escapeHtml(rotulos.novaUnidade)}..."
             required
           >
           <button type="submit" class="btn btn-secondary btn-sm">
@@ -138,8 +143,8 @@ export function renderizarDetalhe(container, state) {
   if (!item) {
     container.innerHTML = `
       <section class="card empty-state">
-        <h2>Item nao encontrado</h2>
-        <p class="text-muted">O item selecionado nao existe ou foi removido.</p>
+        <h2>Item não encontrado</h2>
+        <p class="text-muted">O item selecionado não existe ou foi removido.</p>
         <button type="button" class="btn btn-primary" data-action="back-to-dashboard">
           Voltar ao Painel
         </button>
@@ -148,12 +153,15 @@ export function renderizarDetalhe(container, state) {
     return;
   }
 
+  const rotulos = obterRotulosTipo(item.tipo);
   const progresso = calcularProgressoItem(item);
   const totalMinutos = somarMinutosPorItem(studyLogs, item.id);
   const finalizado = item.status === "finalizado";
-  const labelTipo = item.tipo === "curso" ? "Curso Complementar" : "Disciplina";
-  const labelUnidadePlural = item.tipo === "curso" ? "aulas" : "modulos";
   const resumoCronograma = formatarResumoCronograma(item.cronograma);
+  const anoConclusao =
+    item.tipo === "curso" && finalizado && item.anoConclusao
+      ? Number(item.anoConclusao)
+      : null;
 
   const semestreDoItem =
     item.tipo === "faculdade"
@@ -168,6 +176,12 @@ export function renderizarDetalhe(container, state) {
   const logsDoItem = ordenarLogsMaisRecentes(
     studyLogs.filter((log) => log.itemId === item.id)
   );
+
+  const statusTexto = finalizado
+    ? anoConclusao
+      ? `${rotulos.finalizadoLabel} · ${anoConclusao}`
+      : rotulos.finalizadoLabel
+    : "Em andamento";
 
   const temasHtml =
     temas.length > 0
@@ -200,7 +214,7 @@ export function renderizarDetalhe(container, state) {
             )
             .join("")}
         </ul>`
-      : `<p class="text-muted empty-inline">Nenhum bloco de horas registrado para este item ainda.</p>`;
+      : `<p class="text-muted empty-inline">Nenhum bloco de horas registrado para ${escapeHtml(rotulos.esteItem)} ainda.</p>`;
 
   container.innerHTML = `
     <div class="detail-nav">
@@ -213,7 +227,7 @@ export function renderizarDetalhe(container, state) {
       <div class="panel-header-top">
         <div>
           <div class="eyebrow-row">
-            <span class="badge">${labelTipo}</span>
+            <span class="badge">${escapeHtml(rotulos.substantivoCompleto)}</span>
             ${
               semestreDoItem
                 ? `<span class="badge badge-neutral">Semestre ${escapeHtml(semestreDoItem.nome)}</span>`
@@ -221,7 +235,7 @@ export function renderizarDetalhe(container, state) {
             }
             ${arquivado ? `<span class="badge badge-warn">Arquivado</span>` : ""}
             <span class="status-pill ${finalizado ? "status-done" : "status-active"}">
-              ${finalizado ? "Finalizado" : "Em andamento"}
+              ${escapeHtml(statusTexto)}
             </span>
           </div>
           <h1 class="page-title">${escapeHtml(item.titulo)}</h1>
@@ -259,7 +273,7 @@ export function renderizarDetalhe(container, state) {
             data-action="toggle-item-status"
             data-item-id="${escapeHtml(item.id)}"
           >
-            ${finalizado ? "Reabrir" : "Marcar como Finalizado"}
+            ${finalizado ? escapeHtml(rotulos.reabrirLabel) : escapeHtml(rotulos.marcarFinalizado)}
           </button>
           <button
             type="button"
@@ -283,7 +297,7 @@ export function renderizarDetalhe(container, state) {
       <div class="detail-metrics">
         <div class="detail-progress">
           <div class="progress-meta">
-            <span>Progresso Geral (${progresso.modulosConcluidos}/${progresso.totalModulos} ${labelUnidadePlural})</span>
+            <span>Progresso Geral (${progresso.modulosConcluidos}/${progresso.totalModulos} ${escapeHtml(rotulos.unidadePlural)})</span>
             <strong>${progresso.percentual}%</strong>
           </div>
           <div class="progress-track progress-track-lg" aria-hidden="true">
@@ -297,9 +311,9 @@ export function renderizarDetalhe(container, state) {
         </div>
 
         <div class="stat-box detail-schedule-box">
-          <span class="stat-label">Cronograma Diario</span>
+          <span class="stat-label">Cronograma Diário</span>
           <strong class="schedule-value">
-            ${resumoCronograma ? escapeHtml(resumoCronograma) : "Nao definido"}
+            ${resumoCronograma ? escapeHtml(resumoCronograma) : "Não definido"}
           </strong>
           <button
             type="button"
@@ -316,9 +330,9 @@ export function renderizarDetalhe(container, state) {
     <section class="card detail-section">
       <div class="section-header-row">
         <div>
-          <h2 class="section-title">Temas e ${item.tipo === "curso" ? "Aulas" : "Modulos"}</h2>
+          <h2 class="section-title">Temas e ${escapeHtml(rotulos.unidadePluralMaiuscula)}</h2>
           <p class="text-muted text-sm">
-            Marcar todos os ${labelUnidadePlural} conclui o tema automaticamente. Desmarcar ou adicionar um novo item reabre o tema e a disciplina/curso se estiver finalizado.
+            ${escapeHtml(rotulos.marcarTodasUnidades)} conclui o tema automaticamente. Desmarcar ou adicionar um novo item reabre o tema e ${escapeHtml(rotulos.artigo)} ${escapeHtml(rotulos.substantivoMinusculo)} se estiver concluíd${escapeHtml(rotulos.artigo)}.
           </p>
         </div>
       </div>
@@ -341,7 +355,7 @@ export function renderizarDetalhe(container, state) {
 
     <section class="card detail-section">
       <div class="section-header-row">
-        <h2 class="section-title">Historico de Horas (${logsDoItem.length})</h2>
+        <h2 class="section-title">Histórico de Horas (${logsDoItem.length})</h2>
         <button
           type="button"
           class="btn btn-secondary btn-sm"

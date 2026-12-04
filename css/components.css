@@ -45,6 +45,17 @@
   margin-bottom: 0.4rem;
 }
 
+.title-inline-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.title-inline-row .page-title {
+  margin-bottom: 0;
+}
+
 /* --- Navegacao por abas --- */
 .main-tabs {
   display: inline-flex;
@@ -414,6 +425,13 @@
   border-top: 1px solid #f1f5f9;
 }
 
+.study-card-quick-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: 0.25rem;
+}
+
 /* --- Barra de progresso --- */
 .progress-block {
   display: flex;
@@ -518,10 +536,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.85rem 1rem;
+  padding: 0.9rem 1rem;
   background-color: var(--color-surface-alt);
   cursor: pointer;
   list-style: none;
+  user-select: none;
+  transition: background-color 0.15s ease;
+}
+
+.theme-summary:hover {
+  background-color: #f1f5f9;
 }
 
 .theme-summary::-webkit-details-marker {
@@ -533,6 +557,51 @@
   align-items: center;
   gap: 0.65rem;
   min-width: 0;
+}
+
+.theme-chevron {
+  display: inline-block;
+  width: 0.58rem;
+  height: 0.58rem;
+  margin-right: 0.15rem;
+  border-right: 2.2px solid var(--color-text-muted);
+  border-bottom: 2.2px solid var(--color-text-muted);
+  transform: rotate(-45deg);
+  transition: transform 0.2s ease, border-color 0.15s ease;
+  flex-shrink: 0;
+}
+
+.theme-summary:hover .theme-chevron {
+  border-color: var(--color-primary);
+}
+
+.theme-accordion[open] .theme-chevron {
+  transform: rotate(45deg);
+  border-color: var(--color-primary);
+}
+
+.theme-toggle-hint {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  background-color: var(--color-primary-soft);
+  white-space: nowrap;
+}
+
+.theme-toggle-hint .hint-open {
+  display: none;
+}
+
+.theme-accordion[open] .theme-toggle-hint .hint-closed {
+  display: none;
+}
+
+.theme-accordion[open] .theme-toggle-hint .hint-open {
+  display: inline;
 }
 
 .theme-title {
@@ -789,6 +858,11 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.history-card-actions {
+  justify-content: flex-end;
 }
 
 .history-items-list {

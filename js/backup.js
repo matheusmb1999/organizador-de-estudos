@@ -283,11 +283,16 @@ export async function restaurarBackupUsuario(uid, backupValidado) {
 
   for (const item of studyItems) {
     const { id, ...campos } = item;
+    const anoConclusaoValido =
+      Number.isInteger(Number(campos.anoConclusao)) && Number(campos.anoConclusao) >= 1900
+        ? Number(campos.anoConclusao)
+        : null;
     const payload = {
       tipo: campos.tipo,
       titulo: campos.titulo,
       semesterId: campos.tipo === "faculdade" ? campos.semesterId ?? null : null,
       status: campos.status === "finalizado" ? "finalizado" : "em_andamento",
+      anoConclusao: campos.tipo === "curso" ? anoConclusaoValido : null,
       cronograma: {
         minutosPorDia: Number(campos.cronograma?.minutosPorDia) || 0,
         diasSemana: Array.isArray(campos.cronograma?.diasSemana)

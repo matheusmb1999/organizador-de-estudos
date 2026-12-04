@@ -4,14 +4,17 @@ import {
   calcularProgressoItem,
   construirCronogramaSemanal,
   cronogramaEstaDefinido,
+  cursoPertenceAoAno,
   escapeHtml,
   formatarDataBR,
   formatarMinutos,
   formatarResumoCronograma,
   listarAnosDisponiveisCursos,
+  obterRotulosTipo,
   somarMinutosPorAnoCursos,
   somarMinutosPorItem,
-  somarMinutosPorSemestre
+  somarMinutosPorSemestre,
+  somarMinutosTodosCursos
 } from "./logic.js";
 import { formatarDataHoraBackup } from "./backup.js";
 
@@ -19,18 +22,28 @@ import { formatarDataHoraBackup } from "./backup.js";
  * Renderiza um cartao de disciplina ou curso para a grade do painel.
  */
 function renderizarCartaoItem(item, studyLogs) {
+  const rotulos = obterRotulosTipo(item.tipo);
   const progresso = calcularProgressoItem(item);
   const minutosItem = somarMinutosPorItem(studyLogs, item.id);
   const finalizado = item.status === "finalizado";
-  const labelUnidade = item.tipo === "curso" ? "aulas" : "modulos";
   const resumoCronograma = formatarResumoCronograma(item.cronograma);
+  const anoConclusao =
+    item.tipo === "curso" && finalizado && item.anoConclusao
+      ? Number(item.anoConclusao)
+      : null;
 
   const resumoUnidades =
     progresso.totalModulos > 0
-      ? `${progresso.modulosConcluidos}/${progresso.totalModulos} ${labelUnidade}`
+      ? `${progresso.modulosConcluidos}/${progresso.totalModulos} ${rotulos.unidadePlural}`
       : progresso.totalTemas > 0
         ? `${progresso.temasConcluidos}/${progresso.totalTemas} temas`
-        : "Sem conteudo cadastrado";
+        : "Sem conteúdo cadastrado";
+
+  const statusTexto = finalizado
+    ? anoConclusao
+      ? `${rotulos.finalizadoLabel} · ${anoConclusao}`
+      : rotulos.finalizadoLabel
+    : "Em andamento";
 
   return `
     <article
@@ -44,7 +57,7 @@ function renderizarCartaoItem(item, studyLogs) {
       <div class="study-card-header">
         <h3 class="study-card-title">${escapeHtml(item.titulo)}</h3>
         <span class="status-pill ${finalizado ? "status-done" : "status-active"}">
-          ${finalizado ? "Finalizado" : "Em andamento"}
+          ${escapeHtml(statusTexto)}
         </span>
       </div>
 
@@ -67,49 +80,65 @@ function renderizarCartaoItem(item, studyLogs) {
       }
 
       <div class="study-card-footer">
-        <span class="text-muted">${resumoUnidades}</span>
+        <span class="text-muted">${escapeHtml(resumoUnidades)}</span>
         <span class="hours-pill">${formatarMinutos(minutosItem)}</span>
       </div>
+
+      ${
+        item.tipo === "curso" && !finalizado
+          ? `<div class="study-card-quick-actions">
+               <button
+                 type="button"
+                 class="btn-link"
+                 data-action="toggle-item-status"
+                 data-item-id="${escapeHtml(item.id)}"
+               >
+                 Marcar como finalizado
+               </button>
+             </div>`
+          : ""
+      }
     </article>
   `;
 }
 
 /**
- * Renderiza o bloco recolhivel do Cronograma da Semana na aba Faculdade.
+ * Renderiza o bloco recolhivel "Cronograma da Semana" para a aba Faculdade ou Cursos.
  */
-function renderizarBlocoCronogramaSemanal(disciplinas, aberto) {
-  const gradeSemanal = construirCronogramaSemanal(disciplinas);
-  const disciplinasComMeta = disciplinas.filter((d) => cronogramaEstaDefinido(d.cronograma)).length;
+function renderizarBlocoCronogramaSemanal(itens, aberto, tipo = "faculdade") {
+  const rotulos = obterRotulosTipo(tipo);
+  const gradeSemanal = construirCronogramaSemanal(itens);
+  const itensComMeta = itens.filter((item) => cronogramaEstaDefinido(item.cronograma)).length;
   const totalMinutosSemana = gradeSemanal.reduce((soma, dia) => soma + dia.totalMinutos, 0);
 
   const resumoTopo =
-    disciplinasComMeta > 0
-      ? `${disciplinasComMeta} disciplina(s) com meta · ${formatarMinutos(totalMinutosSemana)}/semana`
-      : "Nenhuma meta diaria configurada ainda";
+    itensComMeta > 0
+      ? `${rotulos.itemComContagem(itensComMeta)} com meta · ${formatarMinutos(totalMinutosSemana)}/semana`
+      : "Nenhuma meta diária configurada ainda";
 
   const corpoHtml =
-    disciplinasComMeta === 0
+    itensComMeta === 0
       ? `<p class="text-muted text-sm empty-inline">
-           Abra qualquer disciplina abaixo e clique em <strong>Editar Cronograma</strong> para definir sua meta diaria e os dias de estudo.
+           Abra qualquer ${rotulos.substantivoMinusculo} abaixo e clique em <strong>Editar Cronograma</strong> para definir sua meta diária e os dias de estudo.
          </p>`
       : `<div class="weekly-schedule-grid">
           ${gradeSemanal
-            .map(({ dia, itens, totalMinutos }) => {
+            .map(({ dia, itens: itensDoDia, totalMinutos }) => {
               const itensHtml =
-                itens.length > 0
+                itensDoDia.length > 0
                   ? `<ul class="schedule-day-list">
-                      ${itens
+                      ${itensDoDia
                         .map(
-                          (disc) => `
+                          (item) => `
                             <li>
                               <button
                                 type="button"
-                                class="schedule-day-item ${disc.finalizado ? "schedule-day-item-done" : ""}"
+                                class="schedule-day-item ${item.finalizado ? "schedule-day-item-done" : ""}"
                                 data-action="open-item"
-                                data-item-id="${escapeHtml(disc.id)}"
+                                data-item-id="${escapeHtml(item.id)}"
                               >
-                                <span class="schedule-day-item-title">${escapeHtml(disc.titulo)}</span>
-                                <span class="hours-pill">${formatarMinutos(disc.minutosPorDia)}</span>
+                                <span class="schedule-day-item-title">${escapeHtml(item.titulo)}</span>
+                                <span class="hours-pill">${formatarMinutos(item.minutosPorDia)}</span>
                               </button>
                             </li>
                           `
@@ -119,7 +148,7 @@ function renderizarBlocoCronogramaSemanal(disciplinas, aberto) {
                   : `<p class="text-muted text-sm empty-inline">Livre</p>`;
 
               return `
-                <div class="schedule-day-card ${itens.length === 0 ? "schedule-day-empty" : ""}">
+                <div class="schedule-day-card ${itensDoDia.length === 0 ? "schedule-day-empty" : ""}">
                   <div class="schedule-day-header">
                     <strong>${escapeHtml(dia.nome)}</strong>
                     <span class="badge ${totalMinutos > 0 ? "" : "badge-neutral"}">
@@ -134,7 +163,11 @@ function renderizarBlocoCronogramaSemanal(disciplinas, aberto) {
         </div>`;
 
   return `
-    <details class="card schedule-collapsible" data-schedule-panel ${aberto ? "open" : ""}>
+    <details
+      class="card schedule-collapsible"
+      data-schedule-panel="${escapeHtml(tipo)}"
+      ${aberto ? "open" : ""}
+    >
       <summary class="schedule-summary">
         <div class="schedule-summary-title">
           <span class="schedule-chevron" aria-hidden="true"></span>
@@ -157,6 +190,7 @@ function renderizarAbaFaculdade(state) {
   const activeSemester = semesters.find((s) => s.id === preferences.activeSemesterId) || null;
   const archivedCount = semesters.filter((s) => s.id !== activeSemester?.id).length;
   const textoUltimoBackup = formatarDataHoraBackup(preferences.ultimoBackupEm);
+  const rotulosFaculdade = obterRotulosTipo("faculdade");
 
   // Caso ainda nao haja semestre ativo configurado
   if (!activeSemester) {
@@ -165,14 +199,14 @@ function renderizarAbaFaculdade(state) {
         <div class="panel-header-top">
           <div>
             <h1 class="page-title">Faculdade</h1>
-            <p class="text-muted">Crie seu primeiro semestre para comecar a organizar suas disciplinas e horas.</p>
+            <p class="text-muted">Crie seu primeiro semestre para começar a organizar suas disciplinas e horas.</p>
             <p class="text-muted text-sm backup-status-line">
-              Ultimo backup: <strong>${escapeHtml(textoUltimoBackup)}</strong>
+              Último backup: <strong>${escapeHtml(textoUltimoBackup)}</strong>
             </p>
           </div>
           <div class="actions-inline">
             <button type="button" class="btn btn-secondary" data-action="open-history">
-              Historico / Backup${archivedCount > 0 ? ` (${archivedCount})` : ""}
+              Histórico / Backup${archivedCount > 0 ? ` (${archivedCount})` : ""}
             </button>
             <button type="button" class="btn btn-primary" data-action="open-new-semester">
               + Novo Semestre
@@ -184,7 +218,7 @@ function renderizarAbaFaculdade(state) {
       <section class="card empty-state">
         <h2>Nenhum semestre ativo</h2>
         <p class="text-muted">
-          Defina o nome do semestre (ex.: 2026.2) e as datas de inicio e fim para ativar o contador regressivo e cadastrar disciplinas.
+          Defina o nome do semestre (ex.: 2026.2) e as datas de início e fim para ativar o contador regressivo e cadastrar disciplinas.
         </p>
         <button type="button" class="btn btn-primary" data-action="open-new-semester">
           Criar Primeiro Semestre
@@ -208,7 +242,7 @@ function renderizarAbaFaculdade(state) {
       : `
         <section class="card empty-state">
           <h2>Nenhuma disciplina neste semestre</h2>
-          <p class="text-muted">Adicione as disciplinas de ${escapeHtml(activeSemester.nome)} para acompanhar temas, modulos e horas.</p>
+          <p class="text-muted">Adicione as disciplinas de ${escapeHtml(activeSemester.nome)} para acompanhar temas, módulos e horas.</p>
           <button type="button" class="btn btn-primary" data-action="open-new-item" data-tipo="faculdade">
             + Nova Disciplina
           </button>
@@ -222,10 +256,21 @@ function renderizarAbaFaculdade(state) {
           <div class="eyebrow-row">
             <span class="badge">Semestre Ativo</span>
             <span class="text-muted text-sm">
-              ${formatarDataBR(activeSemester.dataInicio)} ate ${formatarDataBR(activeSemester.dataFim)}
+              ${formatarDataBR(activeSemester.dataInicio)} até ${formatarDataBR(activeSemester.dataFim)}
             </span>
           </div>
-          <h1 class="page-title">${escapeHtml(activeSemester.nome)}</h1>
+          <div class="title-inline-row">
+            <h1 class="page-title">${escapeHtml(activeSemester.nome)}</h1>
+            <button
+              type="button"
+              class="btn-icon"
+              data-action="rename-semester"
+              data-semester-id="${escapeHtml(activeSemester.id)}"
+              title="Renomear semestre ativo"
+            >
+              Renomear
+            </button>
+          </div>
         </div>
 
         <div class="actions-inline">
@@ -250,11 +295,11 @@ function renderizarAbaFaculdade(state) {
         <div class="stat-box">
           <span class="stat-label">Horas no Semestre</span>
           <strong class="stat-value">${formatarMinutos(totalMinutosSemestre)}</strong>
-          <span class="text-muted text-sm">${disciplinas.length} disciplina(s)</span>
+          <span class="text-muted text-sm">${rotulosFaculdade.itemComContagem(disciplinas.length)}</span>
         </div>
 
         <div class="stat-box stat-box-actions">
-          <span class="stat-label">Gestao e Backup</span>
+          <span class="stat-label">Gestão e Backup</span>
           <div class="actions-inline">
             <button type="button" class="btn btn-secondary btn-sm" data-action="open-new-semester">
               Novo / Trocar
@@ -263,17 +308,17 @@ function renderizarAbaFaculdade(state) {
               Arquivar Atual
             </button>
             <button type="button" class="btn btn-secondary btn-sm" data-action="open-history">
-              Historico / Backup${archivedCount > 0 ? ` (${archivedCount})` : ""}
+              Histórico / Backup${archivedCount > 0 ? ` (${archivedCount})` : ""}
             </button>
           </div>
           <span class="text-muted text-sm">
-            Ultimo backup: <strong>${escapeHtml(textoUltimoBackup)}</strong>
+            Último backup: <strong>${escapeHtml(textoUltimoBackup)}</strong>
           </span>
         </div>
       </div>
     </section>
 
-    ${renderizarBlocoCronogramaSemanal(disciplinas, Boolean(state.scheduleExpanded))}
+    ${renderizarBlocoCronogramaSemanal(disciplinas, Boolean(state.scheduleExpandedFaculdade), "faculdade")}
 
     ${gradeHtml}
   `;
@@ -284,25 +329,50 @@ function renderizarAbaFaculdade(state) {
  */
 function renderizarAbaCursos(state) {
   const { studyItems, studyLogs, selectedCourseYear, courseStatusFilter } = state;
-  const anosDisponiveis = listarAnosDisponiveisCursos(studyLogs);
-  const totalMinutosAno = somarMinutosPorAnoCursos(studyLogs, selectedCourseYear);
+  const rotulosCursos = obterRotulosTipo("curso");
 
   const todosCursos = studyItems
     .filter((item) => item.tipo === "curso")
     .sort((a, b) => a.titulo.localeCompare(b.titulo, "pt-BR"));
 
+  const anosDisponiveis = listarAnosDisponiveisCursos(todosCursos, studyLogs);
+
+  // Garante que se o ano selecionado deixar de existir na lista, volte para "todos"
+  const anoAtivo =
+    selectedCourseYear !== "todos" &&
+    anosDisponiveis.includes(Number(selectedCourseYear))
+      ? String(selectedCourseYear)
+      : "todos";
+
+  const totalMinutosExibidos =
+    anoAtivo === "todos"
+      ? somarMinutosTodosCursos(studyLogs)
+      : somarMinutosPorAnoCursos(studyLogs, Number(anoAtivo));
+
   const cursosFiltrados = todosCursos.filter((curso) => {
-    if (courseStatusFilter === "em_andamento") return curso.status !== "finalizado";
-    if (courseStatusFilter === "finalizado") return curso.status === "finalizado";
-    return true;
+    const passaStatus =
+      courseStatusFilter === "em_andamento"
+        ? curso.status !== "finalizado"
+        : courseStatusFilter === "finalizado"
+          ? curso.status === "finalizado"
+          : true;
+
+    const passaAno = cursoPertenceAoAno(curso, anoAtivo, studyLogs);
+    return passaStatus && passaAno;
   });
 
-  const opcoesAnos = anosDisponiveis
-    .map(
+  const opcoesAnos = [
+    `<option value="todos" ${anoAtivo === "todos" ? "selected" : ""}>Todos</option>`,
+    ...anosDisponiveis.map(
       (ano) =>
-        `<option value="${ano}" ${Number(ano) === Number(selectedCourseYear) ? "selected" : ""}>${ano}</option>`
+        `<option value="${ano}" ${String(ano) === anoAtivo ? "selected" : ""}>${ano}</option>`
     )
-    .join("");
+  ].join("");
+
+  const labelHoras =
+    anoAtivo === "todos"
+      ? "Horas Estudadas (Todos os anos)"
+      : `Horas Estudadas em ${anoAtivo}`;
 
   const gradeHtml =
     cursosFiltrados.length > 0
@@ -311,12 +381,12 @@ function renderizarAbaCursos(state) {
           .join("")}</div>`
       : `
         <section class="card empty-state">
-          <h2>${todosCursos.length === 0 ? "Nenhum curso cadastrado" : "Nenhum curso neste filtro"}</h2>
+          <h2>${todosCursos.length === 0 ? "Nenhum curso cadastrado" : "Nenhum curso encontrado neste filtro"}</h2>
           <p class="text-muted">
             ${
               todosCursos.length === 0
-                ? "Cadastre seus cursos complementares para acompanhar aulas, progresso e horas anuais."
-                : "Altere o filtro de status acima ou adicione um novo curso."
+                ? "Cadastre seus cursos complementares para acompanhar aulas, progresso e horas estudadas."
+                : "Altere os filtros de ano ou status acima, ou adicione um novo curso."
             }
           </p>
           <button type="button" class="btn btn-primary" data-action="open-new-item" data-tipo="curso">
@@ -345,16 +415,20 @@ function renderizarAbaCursos(state) {
 
       <div class="stats-strip courses-controls">
         <div class="stat-box">
-          <label class="stat-label" for="select-course-year">Ano de Referencia</label>
+          <label class="stat-label" for="select-course-year">Ano</label>
           <select id="select-course-year" class="input-select" data-action="change-course-year">
             ${opcoesAnos}
           </select>
         </div>
 
         <div class="stat-box stat-box-highlight">
-          <span class="stat-label">Horas Estudadas em ${selectedCourseYear}</span>
-          <strong class="stat-value">${formatarMinutos(totalMinutosAno)}</strong>
-          <span class="text-muted text-sm">${todosCursos.length} curso(s) no total</span>
+          <span class="stat-label">${escapeHtml(labelHoras)}</span>
+          <strong class="stat-value">${formatarMinutos(totalMinutosExibidos)}</strong>
+          <span class="text-muted text-sm">${
+            cursosFiltrados.length === 1
+              ? "1 curso exibido"
+              : `${cursosFiltrados.length} cursos exibidos`
+          }</span>
         </div>
 
         <div class="stat-box">
@@ -382,12 +456,14 @@ function renderizarAbaCursos(state) {
               data-action="filter-courses"
               data-status="finalizado"
             >
-              Concluidos
+              Concluídos
             </button>
           </div>
         </div>
       </div>
     </section>
+
+    ${renderizarBlocoCronogramaSemanal(todosCursos, Boolean(state.scheduleExpandedCursos), "curso")}
 
     ${gradeHtml}
   `;

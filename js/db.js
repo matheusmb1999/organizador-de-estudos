@@ -90,6 +90,10 @@ export async function atualizarSemestre(uid, semesterId, dados) {
   await updateDoc(semesterRef(uid, semesterId), dados);
 }
 
+export async function excluirSemestre(uid, semesterId) {
+  await deleteDoc(semesterRef(uid, semesterId));
+}
+
 // --- Itens de Estudo: Disciplinas e Cursos (users/{uid}/studyItems) ---
 
 export async function listarItensEstudo(uid) {
@@ -103,6 +107,7 @@ export async function criarItemEstudo(uid, { tipo, titulo, semesterId = null }) 
     titulo: titulo.trim(),
     semesterId: tipo === "faculdade" ? semesterId : null,
     status: "em_andamento",
+    anoConclusao: null,
     cronograma: {
       minutosPorDia: 0,
       diasSemana: []
@@ -118,8 +123,10 @@ export async function criarItemEstudo(uid, { tipo, titulo, semesterId = null }) 
     titulo: payload.titulo,
     semesterId: payload.semesterId,
     status: payload.status,
+    anoConclusao: null,
     cronograma: payload.cronograma,
-    temas: []
+    temas: [],
+    criadoEm: { toDate: () => new Date() }
   };
 }
 
@@ -185,9 +192,9 @@ export async function carregarDadosUsuario(uid) {
 export function traduzirErroFirestore(erro) {
   switch (erro?.code) {
     case "permission-denied":
-      return "Acesso negado pelas regras de seguranca do Firestore. Verifique se o e-mail logado e o autorizado e se as firestore.rules foram publicadas.";
+      return "Acesso negado pelas regras de segurança do Firestore. Verifique se o e-mail logado é o autorizado e se as firestore.rules foram publicadas.";
     case "unavailable":
-      return "Servico indisponivel no momento. Verifique sua conexao com a internet.";
+      return "Serviço indisponível no momento. Verifique sua conexão com a internet.";
     default:
       return `Erro no Firestore (${erro?.code || "desconhecido"}): ${erro?.message || ""}`;
   }

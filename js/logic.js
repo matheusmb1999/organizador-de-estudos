@@ -81,7 +81,7 @@ export function calcularContadorSemestre(dataFim, dataReferenciaISO = hojeISO())
     return {
       encerrado: false,
       diasRestantes: null,
-      texto: "Data final nao definida"
+      texto: "Data final não definida"
     };
   }
 
@@ -102,7 +102,7 @@ export function calcularContadorSemestre(dataFim, dataReferenciaISO = hojeISO())
     return {
       encerrado: false,
       diasRestantes: 0,
-      texto: "Ultimo dia do semestre"
+      texto: "Último dia do semestre"
     };
   }
 
@@ -372,6 +372,64 @@ export function somarMinutosPorAnoCursos(logs, ano) {
 }
 
 /**
+ * Soma todos os minutos estudados em cursos complementares (quando o filtro esta em "Todos").
+ */
+export function somarMinutosTodosCursos(logs) {
+  return logs
+    .filter((log) => log.tipo === "curso")
+    .reduce((soma, log) => soma + (Number(log.duracaoMinutos) || 0), 0);
+}
+
+/**
+ * Extrai um ano numerico (4 digitos) de um Timestamp do Firestore, Date ou string ISO.
+ */
+function extrairAnoDeData(valor) {
+  if (!valor) return null;
+  if (typeof valor?.toDate === "function") {
+    const d = valor.toDate();
+    return Number.isNaN(d.getTime()) ? null : d.getFullYear();
+  }
+  if (valor instanceof Date) {
+    return Number.isNaN(valor.getTime()) ? null : valor.getFullYear();
+  }
+  if (typeof valor === "string") {
+    const d = new Date(valor);
+    return Number.isNaN(d.getTime()) ? null : d.getFullYear();
+  }
+  return null;
+}
+
+/**
+ * Retorna o ano principal associado a um curso (priorizando anoConclusao, depois ano de criacao).
+ */
+export function obterAnoReferenciaCurso(curso) {
+  const anoConc = Number(curso?.anoConclusao);
+  if (Number.isInteger(anoConc) && anoConc >= 1900 && anoConc <= 2100) {
+    return anoConc;
+  }
+  return extrairAnoDeData(curso?.criadoEm);
+}
+
+/**
+ * Verifica se um curso corresponde ao ano selecionado no filtro da aba Cursos.
+ * - Compativel com cursos antigos sem anoConclusao (usa ano de criacao ou anos com logs).
+ */
+export function cursoPertenceAoAno(curso, anoSelecionado, logs = []) {
+  if (!anoSelecionado || anoSelecionado === "todos") return true;
+  const anoNum = Number(anoSelecionado);
+
+  const anoConc = Number(curso?.anoConclusao);
+  if (Number.isInteger(anoConc) && anoConc >= 1900 && anoConc <= 2100) {
+    return anoConc === anoNum;
+  }
+
+  const anoCriacao = extrairAnoDeData(curso?.criadoEm);
+  if (anoCriacao === anoNum) return true;
+
+  return logs.some((log) => log.itemId === curso.id && Number(log.ano) === anoNum);
+}
+
+/**
  * Soma minutos estudados de uma disciplina ou curso especifico.
  */
 export function somarMinutosPorItem(logs, itemId) {
@@ -381,19 +439,111 @@ export function somarMinutosPorItem(logs, itemId) {
 }
 
 /**
- * Retorna a lista de anos disponiveis para o seletor da aba Cursos (sempre inclui o ano atual).
+ * Retorna dinamicamente os anos existentes nos cursos cadastrados (anoConclusao, criacao ou logs),
+ * ordenados do mais recente para o mais antigo, sem fixar um ano artificial.
  */
-export function listarAnosDisponiveisCursos(logs) {
-  const anoAtual = new Date().getFullYear();
-  const anos = new Set([anoAtual]);
+export function listarAnosDisponiveisCursos(cursos = [], logs = []) {
+  const anos = new Set();
+
+  for (const curso of cursos) {
+    const anoConc = Number(curso?.anoConclusao);
+    if (Number.isInteger(anoConc) && anoConc >= 1900 && anoConc <= 2100) {
+      anos.add(anoConc);
+    }
+    const anoCriacao = extrairAnoDeData(curso?.criadoEm);
+    if (anoCriacao) {
+      anos.add(anoCriacao);
+    }
+  }
 
   for (const log of logs) {
     if (log.tipo === "curso" && log.ano) {
-      anos.add(Number(log.ano));
+      const anoLog = Number(log.ano);
+      if (Number.isInteger(anoLog) && anoLog >= 1900 && anoLog <= 2100) {
+        anos.add(anoLog);
+      }
     }
   }
 
   return Array.from(anos).sort((a, b) => b - a);
+}
+
+/**
+ * Helper centralizado de concordancia gramatical e rotulos por tipo ("faculdade" | "curso").
+ * Elimina formas quebradas ou "(a)" em toda a interface.
+ */
+export function obterRotulosTipo(tipo) {
+  if (tipo === "curso") {
+    return {
+      substantivo: "Curso",
+      substantivoMinusculo: "curso",
+      substantivoPlural: "cursos",
+      substantivoCompleto: "Curso Complementar",
+      artigo: "o",
+      artigoMaiusculo: "O",
+      preposicaoDe: "do curso",
+      preposicaoEm: "no curso",
+      esteItem: "este curso",
+      novoItem: "Novo Curso",
+      nenhumItem: "Nenhum curso",
+      criadoComSucesso: "criado com sucesso",
+      excluidoComSucesso: "foi excluído",
+      finalizadoLabel: "Finalizado",
+      marcarFinalizado: "Marcar como finalizado",
+      reabrirLabel: "Reabrir",
+      salvarEm: "Salvar no Curso",
+      unidade: "aula",
+      unidadeMaiuscula: "Aula",
+      unidadePlural: "aulas",
+      unidadePluralMaiuscula: "Aulas",
+      novaUnidade: "Nova aula",
+      nenhumaUnidade: "Nenhuma aula",
+      nenhumaUnidadeCadastrada: "Nenhuma aula cadastrada neste tema ainda.",
+      marcarTodasUnidades: "Marcar todas as aulas",
+      artigoUnidadePlural: "as aulas",
+      verUnidades: "Ver aulas",
+      tituloUnidadePlaceholder: "Título da aula...",
+      editarUnidade: "Editar aula",
+      excluirUnidade: "Excluir aula",
+      adicionarUnidade: "+ Adicionar aula",
+      itemComContagem: (n) => (n === 1 ? "1 curso" : `${n} cursos`)
+    };
+  }
+
+  return {
+    substantivo: "Disciplina",
+    substantivoMinusculo: "disciplina",
+    substantivoPlural: "disciplinas",
+    substantivoCompleto: "Disciplina",
+    artigo: "a",
+    artigoMaiusculo: "A",
+    preposicaoDe: "da disciplina",
+    preposicaoEm: "na disciplina",
+    esteItem: "esta disciplina",
+    novoItem: "Nova Disciplina",
+    nenhumItem: "Nenhuma disciplina",
+    criadoComSucesso: "criada com sucesso",
+    excluidoComSucesso: "foi excluída",
+    finalizadoLabel: "Finalizada",
+    marcarFinalizado: "Marcar como finalizada",
+    reabrirLabel: "Reabrir",
+    salvarEm: "Salvar na Disciplina",
+    unidade: "módulo",
+    unidadeMaiuscula: "Módulo",
+    unidadePlural: "módulos",
+    unidadePluralMaiuscula: "Módulos",
+    novaUnidade: "Novo módulo",
+    nenhumaUnidade: "Nenhum módulo",
+    nenhumaUnidadeCadastrada: "Nenhum módulo cadastrado neste tema ainda.",
+    marcarTodasUnidades: "Marcar todos os módulos",
+    artigoUnidadePlural: "os módulos",
+    verUnidades: "Ver módulos",
+    tituloUnidadePlaceholder: "Título do módulo...",
+    editarUnidade: "Editar módulo",
+    excluirUnidade: "Excluir módulo",
+    adicionarUnidade: "+ Adicionar módulo",
+    itemComContagem: (n) => (n === 1 ? "1 disciplina" : `${n} disciplinas`)
+  };
 }
 
 /**
@@ -476,11 +626,11 @@ export function aplicarTemasImportados(item, temasImportados, modo = "adicionar"
 
 export const DIAS_SEMANA = [
   { valor: 1, sigla: "Seg", nome: "Segunda-feira" },
-  { valor: 2, sigla: "Ter", nome: "Terca-feira" },
+  { valor: 2, sigla: "Ter", nome: "Terça-feira" },
   { valor: 3, sigla: "Qua", nome: "Quarta-feira" },
   { valor: 4, sigla: "Qui", nome: "Quinta-feira" },
   { valor: 5, sigla: "Sex", nome: "Sexta-feira" },
-  { valor: 6, sigla: "Sab", nome: "Sabado" },
+  { valor: 6, sigla: "Sáb", nome: "Sábado" },
   { valor: 0, sigla: "Dom", nome: "Domingo" }
 ];
 

@@ -234,6 +234,11 @@
     align-items: stretch;
   }
 
+  .history-card-actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+
   .history-card-header .btn {
     width: 100%;
   }
