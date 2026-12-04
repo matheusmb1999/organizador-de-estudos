@@ -283,6 +283,7 @@ export async function restaurarBackupUsuario(uid, backupValidado) {
 
   for (const item of studyItems) {
     const { id, ...campos } = item;
+    const isCurso = campos.tipo === "curso";
     const anoConclusaoValido =
       Number.isInteger(Number(campos.anoConclusao)) && Number(campos.anoConclusao) >= 1900
         ? Number(campos.anoConclusao)
@@ -292,7 +293,26 @@ export async function restaurarBackupUsuario(uid, backupValidado) {
       titulo: campos.titulo,
       semesterId: campos.tipo === "faculdade" ? campos.semesterId ?? null : null,
       status: campos.status === "finalizado" ? "finalizado" : "em_andamento",
-      anoConclusao: campos.tipo === "curso" ? anoConclusaoValido : null,
+      anoConclusao: isCurso ? anoConclusaoValido : null,
+      notebookUrl: typeof campos.notebookUrl === "string" && campos.notebookUrl.trim()
+        ? campos.notebookUrl.trim()
+        : null,
+      ...(isCurso
+        ? {
+            instituicao:
+              typeof campos.instituicao === "string" && campos.instituicao.trim()
+                ? campos.instituicao.trim()
+                : null,
+            cargaHorariaOficial:
+              typeof campos.cargaHorariaOficial === "string" && campos.cargaHorariaOficial.trim()
+                ? campos.cargaHorariaOficial.trim()
+                : null,
+            linkCertificado:
+              typeof campos.linkCertificado === "string" && campos.linkCertificado.trim()
+                ? campos.linkCertificado.trim()
+                : null
+          }
+        : {}),
       cronograma: {
         minutosPorDia: Number(campos.cronograma?.minutosPorDia) || 0,
         diasSemana: Array.isArray(campos.cronograma?.diasSemana)

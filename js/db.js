@@ -101,13 +101,33 @@ export async function listarItensEstudo(uid) {
   return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
-export async function criarItemEstudo(uid, { tipo, titulo, semesterId = null }) {
+export async function criarItemEstudo(
+  uid,
+  {
+    tipo,
+    titulo,
+    semesterId = null,
+    notebookUrl = null,
+    instituicao = null,
+    cargaHorariaOficial = null,
+    linkCertificado = null
+  }
+) {
+  const isCurso = tipo === "curso";
   const payload = {
     tipo,
     titulo: titulo.trim(),
     semesterId: tipo === "faculdade" ? semesterId : null,
     status: "em_andamento",
     anoConclusao: null,
+    notebookUrl: notebookUrl || null,
+    ...(isCurso
+      ? {
+          instituicao: instituicao ? String(instituicao).trim() : null,
+          cargaHorariaOficial: cargaHorariaOficial ? String(cargaHorariaOficial).trim() : null,
+          linkCertificado: linkCertificado || null
+        }
+      : {}),
     cronograma: {
       minutosPorDia: 0,
       diasSemana: []
@@ -124,6 +144,14 @@ export async function criarItemEstudo(uid, { tipo, titulo, semesterId = null }) 
     semesterId: payload.semesterId,
     status: payload.status,
     anoConclusao: null,
+    notebookUrl: payload.notebookUrl,
+    ...(isCurso
+      ? {
+          instituicao: payload.instituicao,
+          cargaHorariaOficial: payload.cargaHorariaOficial,
+          linkCertificado: payload.linkCertificado
+        }
+      : {}),
     cronograma: payload.cronograma,
     temas: [],
     criadoEm: { toDate: () => new Date() }

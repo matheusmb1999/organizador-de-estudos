@@ -140,12 +140,12 @@ export function calcularProgressoItem(item) {
   }
 
   let percentual = 0;
-  if (totalModulos > 0) {
+  if (item?.status === "finalizado") {
+    percentual = 100;
+  } else if (totalModulos > 0) {
     percentual = Math.round((modulosConcluidos / totalModulos) * 100);
   } else if (temas.length > 0) {
     percentual = Math.round((temasConcluidos / temas.length) * 100);
-  } else if (item?.status === "finalizado") {
-    percentual = 100;
   }
 
   return {
@@ -155,6 +155,74 @@ export function calcularProgressoItem(item) {
     temasConcluidos,
     totalTemas: temas.length
   };
+}
+
+/**
+ * Marca todos os temas e todos os modulos/aulas como concluidos e define status como "finalizado".
+ * Garante progresso imediato de 100% em cascata.
+ */
+export function finalizarItemEmCascata(item) {
+  const temas = clonarTemas(item?.temas).map((tema) => ({
+    ...tema,
+    concluido: true,
+    modulos: tema.modulos.map((modulo) => ({
+      ...modulo,
+      concluido: true
+    }))
+  }));
+
+  return {
+    temas,
+    status: "finalizado"
+  };
+}
+
+/**
+ * Ordenacao automatica de disciplinas e cursos:
+ * 1) "Em andamento" primeiro; "Finalizado" por ultimo.
+ * 2) Dentro de cada grupo, ordem alfabetica crescente (pt-BR, sem diferenciar acentos/maiusculas).
+ */
+export function ordenarItensEstudo(itens) {
+  return [...(Array.isArray(itens) ? itens : [])].sort((a, b) => {
+    const aFinalizado = a?.status === "finalizado" ? 1 : 0;
+    const bFinalizado = b?.status === "finalizado" ? 1 : 0;
+    if (aFinalizado !== bFinalizado) {
+      return aFinalizado - bFinalizado;
+    }
+    return String(a?.titulo || "").localeCompare(String(b?.titulo || ""), "pt-BR", {
+      sensitivity: "base"
+    });
+  });
+}
+
+/**
+ * Normaliza e valida uma URL informada pelo usuario.
+ * - Retorna null se vazia.
+ * - Prefixa "https://" quando o usuario cola a URL sem protocolo.
+ * - Lanca erro amigavel se o formato ou protocolo for invalido.
+ */
+export function normalizarUrl(urlBruta) {
+  const texto = String(urlBruta ?? "").trim();
+  if (!texto) return null;
+
+  const comProtocolo = /^https?:\/\//i.test(texto) ? texto : `https://${texto}`;
+
+  let parsed;
+  try {
+    parsed = new URL(comProtocolo);
+  } catch {
+    throw new Error("Informe um link válido (ex.: https://notebooklm.google.com/...).");
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("O link precisa usar protocolo http:// ou https://.");
+  }
+
+  if (!parsed.hostname || !parsed.hostname.includes(".")) {
+    throw new Error("Informe um endereço web válido com domínio (ex.: exemplo.com).");
+  }
+
+  return parsed.href;
 }
 
 /**

@@ -19,7 +19,7 @@
   .user-bar {
     justify-content: space-between;
     padding-top: 0.55rem;
-    border-top: 1px solid #f1f5f9;
+    border-top: 1px solid var(--color-border-subtle);
   }
 }
 

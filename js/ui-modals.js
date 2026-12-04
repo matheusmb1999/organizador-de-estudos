@@ -8,7 +8,9 @@ import {
   hojeISO,
   horasMinutosParaTotalMinutos,
   normalizarCronograma,
+  normalizarUrl,
   obterRotulosTipo,
+  ordenarItensEstudo,
   ordenarSemestres,
   somarMinutosPorSemestre
 } from "./logic.js";
@@ -511,9 +513,9 @@ export function abrirModalHistoricoSemestres({
       ? `<p class="text-muted text-sm">Ainda não há semestres arquivados.</p>`
       : arquivados
           .map((sem) => {
-            const disciplinas = studyItems
-              .filter((i) => i.tipo === "faculdade" && i.semesterId === sem.id)
-              .sort((a, b) => a.titulo.localeCompare(b.titulo, "pt-BR"));
+            const disciplinas = ordenarItensEstudo(
+              studyItems.filter((i) => i.tipo === "faculdade" && i.semesterId === sem.id)
+            );
             const minutosSem = somarMinutosPorSemestre(studyLogs, sem.id);
 
             const itensHtml =
@@ -1374,4 +1376,229 @@ export function abrirModalImportarPlanoIA({ item, onOrganizarComIA, onSalvarTema
   }
 
   renderizarEtapaEntrada();
+}
+
+/**
+ * Modal — Adicionar ou Editar o link unico do Notebook Gemini (disciplina ou curso).
+ */
+export function abrirModalNotebook({ item, onSubmit }) {
+  const urlAtual =
+    typeof item.notebookUrl === "string" && item.notebookUrl.trim()
+      ? item.notebookUrl.trim()
+      : "";
+
+  abrirModal(
+    `Notebook Gemini — ${item.titulo}`,
+    `
+      <form id="form-notebook-url" class="modal-form">
+        <div class="form-field">
+          <label for="notebook-url-input">Link do Notebook Gemini</label>
+          <input
+            id="notebook-url-input"
+            name="notebookUrl"
+            type="text"
+            class="input-text"
+            value="${escapeHtml(urlAtual)}"
+            placeholder="https://notebooklm.google.com/notebook/..."
+          >
+          <small class="text-muted">
+            Se colar sem protocolo, adicionaremos <code>https://</code> automaticamente.
+          </small>
+        </div>
+
+        <div id="modal-form-error" class="alert alert-error" hidden></div>
+
+        <div class="modal-actions modal-actions-spread">
+          ${
+            urlAtual
+              ? `<button type="button" id="btn-remove-notebook-modal" class="btn btn-danger-outline btn-sm">
+                   Remover link
+                 </button>`
+              : `<span></span>`
+          }
+          <div class="actions-inline">
+            <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+            <button type="submit" id="btn-save-notebook" class="btn btn-primary">Salvar Link</button>
+          </div>
+        </div>
+      </form>
+    `
+  );
+
+  const form = document.getElementById("form-notebook-url");
+  const erroEl = document.getElementById("modal-form-error");
+  const btnSave = document.getElementById("btn-save-notebook");
+  const btnRemove = document.getElementById("btn-remove-notebook-modal");
+
+  form.querySelector("[data-close-modal]").addEventListener("click", fecharModal);
+
+  if (btnRemove) {
+    btnRemove.addEventListener("click", async () => {
+      erroEl.hidden = true;
+      btnRemove.disabled = true;
+      btnSave.disabled = true;
+      try {
+        await onSubmit(null);
+        fecharModal();
+      } catch (erro) {
+        erroEl.textContent = erro.message || "Não foi possível remover o link.";
+        erroEl.hidden = false;
+        btnRemove.disabled = false;
+        btnSave.disabled = false;
+      }
+    });
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    erroEl.hidden = true;
+
+    const valorBruto = document.getElementById("notebook-url-input").value;
+    let urlNormalizada;
+    try {
+      urlNormalizada = normalizarUrl(valorBruto);
+    } catch (erro) {
+      erroEl.textContent = erro.message;
+      erroEl.hidden = false;
+      return;
+    }
+
+    if (!urlNormalizada) {
+      erroEl.textContent = "Informe o link do Notebook Gemini ou clique em Remover link.";
+      erroEl.hidden = false;
+      return;
+    }
+
+    btnSave.disabled = true;
+    if (btnRemove) btnRemove.disabled = true;
+
+    try {
+      await onSubmit(urlNormalizada);
+      fecharModal();
+    } catch (erro) {
+      erroEl.textContent = erro.message || "Não foi possível salvar o link.";
+      erroEl.hidden = false;
+      btnSave.disabled = false;
+      if (btnRemove) btnRemove.disabled = false;
+    }
+  });
+}
+
+/**
+ * Modal — Criar ou Editar Curso Complementar (incluindo campos extras opcionais).
+ */
+export function abrirModalCurso({ curso = null, onSubmit }) {
+  const editando = Boolean(curso);
+
+  abrirModal(
+    editando ? "Editar Curso Complementar" : "Novo Curso Complementar",
+    `
+      <form id="form-course-details" class="modal-form">
+        <div class="form-field">
+          <label for="course-title">Nome do Curso</label>
+          <input
+            id="course-title"
+            name="titulo"
+            type="text"
+            class="input-text"
+            value="${escapeHtml(curso?.titulo || "")}"
+            placeholder="Ex.: JavaScript Moderno"
+            required
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="course-institution">Instituição / Plataforma (opcional)</label>
+          <input
+            id="course-institution"
+            name="instituicao"
+            type="text"
+            class="input-text"
+            value="${escapeHtml(curso?.instituicao || "")}"
+            placeholder="Ex.: Alura, Udemy, Coursera"
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="course-official-hours">Carga horária oficial (opcional)</label>
+          <input
+            id="course-official-hours"
+            name="cargaHorariaOficial"
+            type="text"
+            class="input-text"
+            value="${escapeHtml(curso?.cargaHorariaOficial || "")}"
+            placeholder="Ex.: 40h"
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="course-cert-link">Link do certificado (opcional)</label>
+          <input
+            id="course-cert-link"
+            name="linkCertificado"
+            type="text"
+            class="input-text"
+            value="${escapeHtml(curso?.linkCertificado || "")}"
+            placeholder="https://..."
+          >
+        </div>
+
+        <div id="modal-form-error" class="alert alert-error" hidden></div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" id="btn-submit-course" class="btn btn-primary">
+            ${editando ? "Salvar Alterações" : "Criar Curso"}
+          </button>
+        </div>
+      </form>
+    `
+  );
+
+  const form = document.getElementById("form-course-details");
+  const erroEl = document.getElementById("modal-form-error");
+  const btnSubmit = document.getElementById("btn-submit-course");
+
+  form.querySelector("[data-close-modal]").addEventListener("click", fecharModal);
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    erroEl.hidden = true;
+
+    const titulo = document.getElementById("course-title").value.trim();
+    const instituicao = document.getElementById("course-institution").value.trim() || null;
+    const cargaHorariaOficial =
+      document.getElementById("course-official-hours").value.trim() || null;
+    const certBruto = document.getElementById("course-cert-link").value;
+
+    if (!titulo) {
+      erroEl.textContent = "Informe o nome do curso.";
+      erroEl.hidden = false;
+      return;
+    }
+
+    let linkCertificado = null;
+    try {
+      linkCertificado = normalizarUrl(certBruto);
+    } catch (erro) {
+      erroEl.textContent = `Link do certificado inválido: ${erro.message}`;
+      erroEl.hidden = false;
+      return;
+    }
+
+    btnSubmit.disabled = true;
+    try {
+      await onSubmit({
+        titulo,
+        instituicao,
+        cargaHorariaOficial,
+        linkCertificado
+      });
+      fecharModal();
+    } catch (erro) {
+      erroEl.textContent = erro.message || "Não foi possível salvar o curso.";
+      erroEl.hidden = false;
+      btnSubmit.disabled = false;
+    }
+  });
 }

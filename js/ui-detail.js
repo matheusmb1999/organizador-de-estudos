@@ -162,6 +162,26 @@ export function renderizarDetalhe(container, state) {
     item.tipo === "curso" && finalizado && item.anoConclusao
       ? Number(item.anoConclusao)
       : null;
+  const notebookUrl =
+    typeof item.notebookUrl === "string" && item.notebookUrl.trim()
+      ? item.notebookUrl.trim()
+      : null;
+  const instituicao =
+    item.tipo === "curso" && typeof item.instituicao === "string" && item.instituicao.trim()
+      ? item.instituicao.trim()
+      : null;
+  const cargaHorariaOficial =
+    item.tipo === "curso" &&
+    typeof item.cargaHorariaOficial === "string" &&
+    item.cargaHorariaOficial.trim()
+      ? item.cargaHorariaOficial.trim()
+      : null;
+  const linkCertificado =
+    item.tipo === "curso" &&
+    typeof item.linkCertificado === "string" &&
+    item.linkCertificado.trim()
+      ? item.linkCertificado.trim()
+      : null;
 
   const semestreDoItem =
     item.tipo === "faculdade"
@@ -278,10 +298,10 @@ export function renderizarDetalhe(container, state) {
           <button
             type="button"
             class="btn btn-secondary"
-            data-action="rename-item"
+            data-action="${item.tipo === "curso" ? "edit-course" : "rename-item"}"
             data-item-id="${escapeHtml(item.id)}"
           >
-            Renomear
+            ${item.tipo === "curso" ? "Editar Curso" : "Renomear"}
           </button>
           <button
             type="button"
@@ -325,6 +345,102 @@ export function renderizarDetalhe(container, state) {
           </button>
         </div>
       </div>
+
+      <div class="detail-extras-grid">
+        <div class="detail-extra-box">
+          <div class="detail-extra-header">
+            <span class="stat-label">Notebook Gemini</span>
+            ${
+              notebookUrl
+                ? `<div class="row-actions">
+                     <button
+                       type="button"
+                       class="btn-icon"
+                       data-action="edit-notebook"
+                       data-item-id="${escapeHtml(item.id)}"
+                     >
+                       Editar
+                     </button>
+                     <button
+                       type="button"
+                       class="btn-icon btn-icon-danger"
+                       data-action="remove-notebook"
+                       data-item-id="${escapeHtml(item.id)}"
+                     >
+                       Remover
+                     </button>
+                   </div>`
+                : ""
+            }
+          </div>
+
+          <div class="detail-extra-content">
+            ${
+              notebookUrl
+                ? `<a
+                     href="${escapeHtml(notebookUrl)}"
+                     target="_blank"
+                     rel="noopener noreferrer"
+                     class="btn btn-secondary btn-sm external-link-btn"
+                   >
+                     Abrir Notebook Gemini &#8599;
+                   </a>`
+                : `<span class="text-muted text-sm">Nenhum link salvo</span>
+                   <button
+                     type="button"
+                     class="btn btn-secondary btn-sm"
+                     data-action="edit-notebook"
+                     data-item-id="${escapeHtml(item.id)}"
+                   >
+                     + Adicionar link
+                   </button>`
+            }
+          </div>
+        </div>
+
+        ${
+          item.tipo === "curso"
+            ? `<div class="detail-extra-box">
+                 <div class="detail-extra-header">
+                   <span class="stat-label">Informações do Curso</span>
+                   <button
+                     type="button"
+                     class="btn-icon"
+                     data-action="edit-course"
+                     data-item-id="${escapeHtml(item.id)}"
+                   >
+                     Editar
+                   </button>
+                 </div>
+                 <div class="course-meta-list">
+                   <div class="course-meta-item">
+                     <span class="text-muted text-sm">Instituição / Plataforma</span>
+                     <strong>${instituicao ? escapeHtml(instituicao) : "Não informada"}</strong>
+                   </div>
+                   <div class="course-meta-item">
+                     <span class="text-muted text-sm">Carga horária oficial</span>
+                     <strong>${cargaHorariaOficial ? escapeHtml(cargaHorariaOficial) : "Não informada"}</strong>
+                   </div>
+                   <div class="course-meta-item">
+                     <span class="text-muted text-sm">Certificado</span>
+                     ${
+                       linkCertificado
+                         ? `<a
+                              href="${escapeHtml(linkCertificado)}"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              class="btn-link"
+                            >
+                              Abrir certificado &#8599;
+                            </a>`
+                         : `<span class="text-muted text-sm">Não informado</span>`
+                     }
+                   </div>
+                 </div>
+               </div>`
+            : ""
+        }
+      </div>
     </section>
 
     <section class="card detail-section">
@@ -356,15 +472,6 @@ export function renderizarDetalhe(container, state) {
     <section class="card detail-section">
       <div class="section-header-row">
         <h2 class="section-title">Histórico de Horas (${logsDoItem.length})</h2>
-        <button
-          type="button"
-          class="btn btn-secondary btn-sm"
-          data-action="open-log-hours"
-          data-tipo="${escapeHtml(item.tipo)}"
-          data-item-id="${escapeHtml(item.id)}"
-        >
-          + Lançar Bloco
-        </button>
       </div>
       ${logsHtml}
     </section>

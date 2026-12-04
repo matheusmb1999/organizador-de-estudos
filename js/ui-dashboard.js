@@ -11,6 +11,7 @@ import {
   formatarResumoCronograma,
   listarAnosDisponiveisCursos,
   obterRotulosTipo,
+  ordenarItensEstudo,
   somarMinutosPorAnoCursos,
   somarMinutosPorItem,
   somarMinutosPorSemestre,
@@ -30,6 +31,10 @@ function renderizarCartaoItem(item, studyLogs) {
   const anoConclusao =
     item.tipo === "curso" && finalizado && item.anoConclusao
       ? Number(item.anoConclusao)
+      : null;
+  const instituicaoCurso =
+    item.tipo === "curso" && typeof item.instituicao === "string" && item.instituicao.trim()
+      ? item.instituicao.trim()
       : null;
 
   const resumoUnidades =
@@ -60,6 +65,12 @@ function renderizarCartaoItem(item, studyLogs) {
           ${escapeHtml(statusTexto)}
         </span>
       </div>
+
+      ${
+        instituicaoCurso
+          ? `<div class="study-card-institution">${escapeHtml(instituicaoCurso)}</div>`
+          : ""
+      }
 
       <div class="progress-block">
         <div class="progress-meta">
@@ -230,9 +241,9 @@ function renderizarAbaFaculdade(state) {
   const contador = calcularContadorSemestre(activeSemester.dataFim);
   const totalMinutosSemestre = somarMinutosPorSemestre(studyLogs, activeSemester.id);
 
-  const disciplinas = studyItems
-    .filter((item) => item.tipo === "faculdade" && item.semesterId === activeSemester.id)
-    .sort((a, b) => a.titulo.localeCompare(b.titulo, "pt-BR"));
+  const disciplinas = ordenarItensEstudo(
+    studyItems.filter((item) => item.tipo === "faculdade" && item.semesterId === activeSemester.id)
+  );
 
   const gradeHtml =
     disciplinas.length > 0
@@ -331,9 +342,9 @@ function renderizarAbaCursos(state) {
   const { studyItems, studyLogs, selectedCourseYear, courseStatusFilter } = state;
   const rotulosCursos = obterRotulosTipo("curso");
 
-  const todosCursos = studyItems
-    .filter((item) => item.tipo === "curso")
-    .sort((a, b) => a.titulo.localeCompare(b.titulo, "pt-BR"));
+  const todosCursos = ordenarItensEstudo(
+    studyItems.filter((item) => item.tipo === "curso")
+  );
 
   const anosDisponiveis = listarAnosDisponiveisCursos(todosCursos, studyLogs);
 

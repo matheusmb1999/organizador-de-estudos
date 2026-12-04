@@ -28,6 +28,7 @@ import {
   editarTema,
   excluirModulo,
   excluirTema,
+  finalizarItemEmCascata,
   horasMinutosParaTotalMinutos,
   obterRotulosTipo
 } from "./logic.js";
@@ -37,11 +38,13 @@ import {
   abrirModalConfirmarExclusaoSemestre,
   abrirModalConfirmarRestauracao,
   abrirModalCronograma,
+  abrirModalCurso,
   abrirModalEditarDataFim,
   abrirModalFinalizarCurso,
   abrirModalHistoricoSemestres,
   abrirModalImportarPlanoIA,
   abrirModalItem,
+  abrirModalNotebook,
   abrirModalNovoSemestre,
   abrirModalRegistrarHoras
 } from "./ui-modals.js";
@@ -61,6 +64,36 @@ const btnLoginGoogle = document.getElementById("btn-login-google");
 const loginFeedback = document.getElementById("login-feedback");
 const btnLogout = document.getElementById("btn-logout");
 const btnGlobalLogHours = document.getElementById("btn-global-log-hours");
+const btnToggleTheme = document.getElementById("btn-toggle-theme");
+
+const THEME_STORAGE_KEY = "organizador-estudos-theme";
+
+function atualizarBotaoTema(tema) {
+  if (!btnToggleTheme) return;
+  const label = tema === "dark" ? "Alternar para modo claro" : "Alternar para modo escuro";
+  btnToggleTheme.setAttribute("aria-label", label);
+  btnToggleTheme.setAttribute("title", label);
+}
+
+function inicializarAlternadorTema() {
+  const temaAtual = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+  atualizarBotaoTema(temaAtual);
+
+  if (!btnToggleTheme) return;
+  btnToggleTheme.addEventListener("click", () => {
+    const atual = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+    const proximo = atual === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", proximo);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, proximo);
+    } catch {
+      // Ignora erro caso armazenamento local esteja bloqueado
+    }
+    atualizarBotaoTema(proximo);
+  });
+}
+
+inicializarAlternadorTema();
 
 const userAvatar = document.getElementById("user-avatar");
 const userName = document.getElementById("user-name");
@@ -327,7 +360,7 @@ async function handleAtivarSemestre(semesterId) {
   }
 }
 
-async function handleCriarItem(tipo, titulo) {
+async function handleCriarItem(tipo, dadosOuTitulo) {
   const uid = state.user.uid;
   const rotulos = obterRotulosTipo(tipo);
   const semesterId = tipo === "faculdade" ? state.preferences.activeSemesterId : null;
@@ -336,13 +369,52 @@ async function handleCriarItem(tipo, titulo) {
     throw new Error("Crie ou ative um semestre antes de adicionar disciplinas.");
   }
 
-  const novoItem = await criarItemEstudo(uid, { tipo, titulo, semesterId });
+  const dados =
+    typeof dadosOuTitulo === "string"
+      ? { tipo, titulo: dadosOuTitulo, semesterId }
+      : { tipo, semesterId, ...dadosOuTitulo };
+
+  const novoItem = await criarItemEstudo(uid, dados);
   state.studyItems.push(novoItem);
 
   renderizar();
   exibirBanner(
     "success",
     `${rotulos.substantivo} "${novoItem.titulo}" ${rotulos.criadoComSucesso}.`
+  );
+}
+
+async function handleAtualizarCurso(itemId, { titulo, instituicao, cargaHorariaOficial, linkCertificado }) {
+  const uid = state.user.uid;
+  const item = state.studyItems.find((i) => i.id === itemId);
+  if (!item) return;
+
+  const atualizacao = {
+    titulo: titulo.trim(),
+    instituicao: instituicao || null,
+    cargaHorariaOficial: cargaHorariaOficial || null,
+    linkCertificado: linkCertificado || null
+  };
+
+  await atualizarItemEstudo(uid, item.id, atualizacao);
+  Object.assign(item, atualizacao);
+
+  renderizar();
+  exibirBanner("success", `Informações do curso "${item.titulo}" atualizadas.`);
+}
+
+async function handleSalvarNotebook(itemId, notebookUrl) {
+  const uid = state.user.uid;
+  const item = state.studyItems.find((i) => i.id === itemId);
+  if (!item) return;
+
+  await atualizarItemEstudo(uid, item.id, { notebookUrl: notebookUrl || null });
+  item.notebookUrl = notebookUrl || null;
+
+  renderizar();
+  exibirBanner(
+    "success",
+    notebookUrl ? "Link do Notebook Gemini salvo." : "Link do Notebook Gemini removido."
   );
 }
 
@@ -363,17 +435,22 @@ async function handleFinalizarCursoComAno(itemId, anoConclusao) {
   const item = state.studyItems.find((i) => i.id === itemId);
   if (!item) return;
 
+  // Finalizacao em cascata: marca todos os temas e aulas como concluidos (100%)
+  const cascata = finalizarItemEmCascata(item);
+
   await atualizarItemEstudo(uid, item.id, {
     status: "finalizado",
-    anoConclusao: Number(anoConclusao)
+    anoConclusao: Number(anoConclusao),
+    temas: cascata.temas
   });
   item.status = "finalizado";
   item.anoConclusao = Number(anoConclusao);
+  item.temas = cascata.temas;
 
   renderizar();
   exibirBanner(
     "success",
-    `Curso "${item.titulo}" finalizado com ano de conclusão ${anoConclusao}.`
+    `Curso "${item.titulo}" finalizado (100%) com ano de conclusão ${anoConclusao}.`
   );
 }
 
@@ -395,22 +472,31 @@ async function handleAlternarStatusItem(itemId) {
   }
 
   try {
-    const atualizacao =
-      item.tipo === "curso"
-        ? { status: novoStatus, anoConclusao: null }
-        : { status: novoStatus };
-
-    await atualizarItemEstudo(uid, item.id, atualizacao);
-    item.status = novoStatus;
-    if (item.tipo === "curso") {
-      item.anoConclusao = null;
+    let atualizacao;
+    if (novoStatus === "finalizado") {
+      // Disciplina finalizada em cascata: marca todos os temas e modulos como concluidos (100%)
+      const cascata = finalizarItemEmCascata(item);
+      atualizacao = { status: "finalizado", temas: cascata.temas };
+      await atualizarItemEstudo(uid, item.id, atualizacao);
+      item.status = "finalizado";
+      item.temas = cascata.temas;
+    } else {
+      atualizacao =
+        item.tipo === "curso"
+          ? { status: "em_andamento", anoConclusao: null }
+          : { status: "em_andamento" };
+      await atualizarItemEstudo(uid, item.id, atualizacao);
+      item.status = "em_andamento";
+      if (item.tipo === "curso") {
+        item.anoConclusao = null;
+      }
     }
 
     renderizar();
     exibirBanner(
       "success",
       novoStatus === "finalizado"
-        ? `${rotulos.substantivo} "${item.titulo}" marcad${rotulos.artigo} como ${rotulos.finalizadoLabel}.`
+        ? `${rotulos.substantivo} "${item.titulo}" marcad${rotulos.artigo} como ${rotulos.finalizadoLabel} (100%).`
         : `${rotulos.substantivo} "${item.titulo}" reabert${rotulos.artigo} para Em andamento.`
     );
   } catch (erro) {
@@ -757,15 +843,18 @@ appView.addEventListener("click", async (event) => {
 
     case "open-new-item": {
       const tipo = actionEl.dataset.tipo;
-      abrirModalItem({
-        tituloModal: tipo === "curso" ? "Novo Curso Complementar" : "Nova Disciplina",
-        placeholder:
-          tipo === "curso"
-            ? "Ex.: JavaScript Moderno"
-            : "Ex.: Estruturas de Dados",
-        labelBotao: tipo === "curso" ? "Criar Curso" : "Criar Disciplina",
-        onSubmit: (titulo) => handleCriarItem(tipo, titulo)
-      });
+      if (tipo === "curso") {
+        abrirModalCurso({
+          onSubmit: (dadosCurso) => handleCriarItem("curso", dadosCurso)
+        });
+      } else {
+        abrirModalItem({
+          tituloModal: "Nova Disciplina",
+          placeholder: "Ex.: Estruturas de Dados",
+          labelBotao: "Criar Disciplina",
+          onSubmit: (titulo) => handleCriarItem("faculdade", titulo)
+        });
+      }
       break;
     }
 
@@ -804,6 +893,38 @@ appView.addEventListener("click", async (event) => {
       abrirModalCronograma({
         item,
         onSubmit: (cronograma) => handleSalvarCronograma(item.id, cronograma)
+      });
+      break;
+    }
+
+    case "edit-notebook": {
+      const item = state.studyItems.find((i) => i.id === actionEl.dataset.itemId);
+      if (!item) break;
+      abrirModalNotebook({
+        item,
+        onSubmit: (notebookUrl) => handleSalvarNotebook(item.id, notebookUrl)
+      });
+      break;
+    }
+
+    case "remove-notebook": {
+      const item = state.studyItems.find((i) => i.id === actionEl.dataset.itemId);
+      if (!item) break;
+      if (!window.confirm("Remover o link do Notebook Gemini deste item?")) break;
+      try {
+        await handleSalvarNotebook(item.id, null);
+      } catch (erro) {
+        exibirBanner("error", traduzirErroFirestore(erro));
+      }
+      break;
+    }
+
+    case "edit-course": {
+      const item = state.studyItems.find((i) => i.id === actionEl.dataset.itemId);
+      if (!item || item.tipo !== "curso") break;
+      abrirModalCurso({
+        curso: item,
+        onSubmit: (dadosCurso) => handleAtualizarCurso(item.id, dadosCurso)
       });
       break;
     }
