@@ -76,8 +76,8 @@ Este projeto foi construído de forma iterativa utilizando o **agente de IA do G
 
 1. Clone o repositório:
    ```bash
-   git clone [https://github.com/matheusmb1999/siteEstudos.git](https://github.com/matheusmb1999/siteEstudos.git)
-   cd siteEstudos
+   git clone [https://github.com/matheusmb1999/organizador-de-estudos.git](https://github.com/matheusmb1999/organizador-de-estudos.git)
+   cd organizador-de-estudos
    ```
 2. Crie um projeto gratuito (plano **Spark**) no [Console do Firebase](https://console.firebase.google.com/) e ative:
    * **Authentication** (provedor Google)
