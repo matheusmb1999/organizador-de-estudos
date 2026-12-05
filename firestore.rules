@@ -6,13 +6,15 @@ service cloud.firestore {
     // e restrito ao e-mail autorizado do proprietario (Fase 1 - uso pessoal).
     match /users/{userId}/{document=**} {
       allow read, write: if request.auth != null
-        && request.auth.uid == userId
-        && request.auth.token.email == "matheusbueno2000@gmail.com";
+        && request.auth.uid == "jySzpw2oYmUNR4srSKdMuWGaaxw2"
+        && request.auth.uid == userId;
     }
 
     // Bloqueia explicitamente todo e qualquer outro acesso por padrao.
     match /{document=**} {
-      allow read, write: if false;
+      allow read, write: if request.auth != null
+        && request.auth.uid == "jySzpw2oYmUNR4srSKdMuWGaaxw2"
+        && request.auth.uid == userId;
     }
   }
 }
