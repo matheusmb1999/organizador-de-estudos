@@ -76,6 +76,11 @@ import {
   retomarTimer,
   sincronizarTimer
 } from "./timer.js";
+import {
+  destruirGraficosStats,
+  mesAtualChave,
+  renderizarEstatisticas
+} from "./stats.js";
 
 // --- Referencias de DOM fixas ---
 const telaCarregando = document.getElementById("screen-loading");
@@ -87,6 +92,7 @@ const loginFeedback = document.getElementById("login-feedback");
 const btnLogout = document.getElementById("btn-logout");
 const btnGlobalLogHours = document.getElementById("btn-global-log-hours");
 const btnToggleTheme = document.getElementById("btn-toggle-theme");
+const btnInstallPwa = document.getElementById("btn-install-pwa");
 
 const THEME_STORAGE_KEY = "organizador-estudos-theme";
 
@@ -95,6 +101,11 @@ function atualizarBotaoTema(tema) {
   const label = tema === "dark" ? "Alternar para modo claro" : "Alternar para modo escuro";
   btnToggleTheme.setAttribute("aria-label", label);
   btnToggleTheme.setAttribute("title", label);
+
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute("content", tema === "light" ? "#f5f7fb" : "#0b1120");
+  }
 }
 
 function inicializarAlternadorTema() {
@@ -112,10 +123,62 @@ function inicializarAlternadorTema() {
       // Ignora erro caso armazenamento local esteja bloqueado
     }
     atualizarBotaoTema(proximo);
+
+    // Atualiza cores dos graficos Chart.js imediatamente se a aba Estatisticas estiver aberta
+    if (
+      state.user &&
+      state.currentView === "dashboard" &&
+      state.activeTab === "estatisticas"
+    ) {
+      renderizar();
+    }
   });
 }
 
-inicializarAlternadorTema();
+function inicializarPWA() {
+  // Registra o Service Worker enxuto (Network-First apenas para assets locais)
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {
+        // Ignora silenciosamente caso o ambiente nao suporte SW (ex.: protocolo file://)
+      });
+    });
+  }
+
+  let deferredInstallPrompt = null;
+
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    if (btnInstallPwa) {
+      btnInstallPwa.hidden = false;
+    }
+  });
+
+  if (btnInstallPwa) {
+    btnInstallPwa.addEventListener("click", async () => {
+      if (!deferredInstallPrompt) return;
+      btnInstallPwa.disabled = true;
+      try {
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+      } catch {
+        // Ignora cancelamento do prompt
+      } finally {
+        deferredInstallPrompt = null;
+        btnInstallPwa.disabled = false;
+        btnInstallPwa.hidden = true;
+      }
+    });
+  }
+
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    if (btnInstallPwa) {
+      btnInstallPwa.hidden = true;
+    }
+  });
+}
 
 const userAvatar = document.getElementById("user-avatar");
 const userName = document.getElementById("user-name");
@@ -150,8 +213,14 @@ const state = {
   scheduleExpandedCursos: false,
   examsExpandedFaculdade: false,
   timerDraftMode: "livre",
-  timerDraftPreset: "25_5"
+  timerDraftPreset: "25_5",
+  statsPeriodMode: "semanal",
+  statsCompletedCoursesYear: "todos",
+  statsHistoryMonth: mesAtualChave()
 };
+
+inicializarAlternadorTema();
+inicializarPWA();
 
 let bannerTimeoutId = null;
 
@@ -252,11 +321,24 @@ function atualizarElementosCronometroNoDOM(resumo) {
 
 function renderizar() {
   atualizarAbasUI();
+
+  // Oculta o botao de registrar horas do topo na aba Estatisticas (somente leitura)
+  if (btnGlobalLogHours) {
+    btnGlobalLogHours.hidden =
+      state.currentView !== "detail" && state.activeTab === "estatisticas";
+  }
+
   if (state.currentView === "detail" && state.selectedItemId) {
+    destruirGraficosStats();
     renderizarDetalhe(appView, state);
   } else {
     state.currentView = "dashboard";
-    renderizarDashboard(appView, state);
+    if (state.activeTab === "estatisticas") {
+      renderizarEstatisticas(appView, state);
+    } else {
+      destruirGraficosStats();
+      renderizarDashboard(appView, state);
+    }
   }
   atualizarElementosCronometroNoDOM(obterResumoTimer());
 }
@@ -1044,6 +1126,12 @@ appView.addEventListener("click", async (event) => {
       break;
     }
 
+    case "stats-change-period": {
+      state.statsPeriodMode = actionEl.dataset.period === "mensal" ? "mensal" : "semanal";
+      renderizar();
+      break;
+    }
+
     case "toggle-item-status": {
       await handleAlternarStatusItem(actionEl.dataset.itemId);
       break;
@@ -1364,6 +1452,18 @@ appView.addEventListener("change", async (event) => {
     return;
   }
 
+  if (action === "stats-change-courses-year") {
+    state.statsCompletedCoursesYear = target.value === "todos" ? "todos" : String(target.value);
+    renderizar();
+    return;
+  }
+
+  if (action === "stats-change-month") {
+    state.statsHistoryMonth = String(target.value || mesAtualChave());
+    renderizar();
+    return;
+  }
+
   if (action === "toggle-module") {
     const item = obterItemSelecionado();
     if (!item) return;
@@ -1501,6 +1601,7 @@ observarSessao(async (user) => {
     await carregarEstadoInicial(user.uid);
     atualizarElementosCronometroNoDOM(obterResumoTimer());
   } else {
+    destruirGraficosStats();
     state.semesters = [];
     state.studyItems = [];
     state.studyLogs = [];

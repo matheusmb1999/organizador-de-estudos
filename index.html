@@ -3,7 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b1120">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Organizador de Estudos</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <script>
     // Aplica o tema salvo (ou Modo Escuro como padrao) antes do primeiro paint para evitar flash claro
     (function () {
@@ -13,11 +20,16 @@
       } catch (e) {}
       var tema = temaSalvo === "light" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", tema);
+      var metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) {
+        metaTheme.setAttribute("content", tema === "light" ? "#f5f7fb" : "#0b1120");
+      }
     })();
   </script>
   <link rel="stylesheet" href="./css/base.css">
   <link rel="stylesheet" href="./css/components.css">
   <link rel="stylesheet" href="./css/responsive.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
 </head>
 <body>
   <!-- Tela de Carregamento (enquanto o Firebase verifica a sessao) -->
@@ -59,10 +71,17 @@
             <button type="button" class="tab-btn" data-tab="cursos">
               Cursos Complementares
             </button>
+            <button type="button" class="tab-btn" data-tab="estatisticas">
+              Estatísticas
+            </button>
           </nav>
         </div>
 
         <div class="user-bar">
+          <button id="btn-install-pwa" type="button" class="btn btn-secondary btn-sm" hidden>
+            Instalar App
+          </button>
+
           <button id="btn-global-log-hours" type="button" class="btn btn-primary btn-sm">
             + Registrar Horas
           </button>

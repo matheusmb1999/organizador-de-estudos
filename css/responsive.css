@@ -5,6 +5,14 @@
     grid-template-columns: 1fr;
   }
 
+  .stats-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stats-charts-grid {
+    grid-template-columns: 1fr;
+  }
+
   .topbar-inner {
     flex-direction: column;
     align-items: stretch;
@@ -266,6 +274,24 @@
 
   .exam-row {
     flex-wrap: wrap;
+  }
+
+  .stats-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .chart-canvas-wrap {
+    height: 230px;
+  }
+
+  .stats-month-picker {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .stats-history-row {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 
