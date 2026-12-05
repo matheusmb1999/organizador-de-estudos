@@ -1043,7 +1043,7 @@ export function abrirModalImportarPlanoIA({ item, onOrganizarComIA, onSalvarTema
             <button
               type="button"
               id="btn-run-ai"
-              class="btn btn-ai"
+              class="btn btn-ai-purple"
               ${excedeuLimite ? "disabled" : ""}
             >
               Organizar com IA
@@ -1168,7 +1168,7 @@ export function abrirModalImportarPlanoIA({ item, onOrganizarComIA, onSalvarTema
               (tema, tIdx) => `
                 <div class="ai-preview-theme" data-preview-theme-index="${tIdx}">
                   <div class="ai-preview-theme-header">
-                    <span class="badge">Tema ${tIdx + 1}</span>
+                    <span class="ai-theme-number" aria-label="Tema ${tIdx + 1}">${tIdx + 1}</span>
                     <input
                       type="text"
                       class="input-text"
@@ -1692,15 +1692,39 @@ export function abrirModalAvaliacao({ item, avaliacao = null, onSubmit }) {
 }
 
 /**
- * Modal — Sugerir Cronograma Semanal com IA (EXCLUSIVO de disciplinas da Faculdade).
+ * Soma N dias inteiros a uma data ISO ("AAAA-MM-DD") usando aritmetica UTC exata.
+ */
+function adicionarDiasISO(dataISO, dias) {
+  const [ano, mes, dia] = String(dataISO).split("-").map(Number);
+  const ms = Date.UTC(ano, mes - 1, dia) + dias * 24 * 60 * 60 * 1000;
+  const d = new Date(ms);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(
+    d.getUTCDate()
+  ).padStart(2, "0")}`;
+}
+
+/**
+ * Calcula a diferenca em dias inteiros entre duas datas ISO (destino - origem).
+ */
+function diferencaDiasISO(dataDestinoISO, dataOrigemISO) {
+  const [a1, m1, d1] = String(dataDestinoISO).split("-").map(Number);
+  const [a2, m2, d2] = String(dataOrigemISO).split("-").map(Number);
+  return Math.round((Date.UTC(a1, m1 - 1, d1) - Date.UTC(a2, m2 - 1, d2)) / (24 * 60 * 60 * 1000));
+}
+
+/**
+ * Modal — Sugerir Cronograma com IA orientada a prazo / EAD (EXCLUSIVO de disciplinas da Faculdade).
  */
 export function abrirModalSugerirCronogramaIA({
   item,
   onGerarSugestao,
   onAplicarSugestao
 }) {
-  let horasSemana = 3;
-  let minutosSemana = 0;
+  const dataHoje = hojeISO();
+  const dataMinima = adicionarDiasISO(dataHoje, 1);
+
+  let diasCorridos = 10;
+  let dataAlvo = adicionarDiasISO(dataHoje, diasCorridos);
   let diasPreferenciais = [];
   let sugestaoAtual = null;
   let erroAtual = "";
@@ -1726,45 +1750,43 @@ export function abrirModalSugerirCronogramaIA({
       `
         <form id="form-ai-schedule" class="modal-form">
           <p class="text-muted text-sm">
-            Informe quantas horas por semana você deseja dedicar a esta disciplina. A IA vai considerar os módulos pendentes e as avaliações cadastradas para sugerir a distribuição ideal.
+            Informe em quantos dias (ou até qual data) deseja finalizar esta disciplina. A IA vai considerar os módulos pendentes e as avaliações cadastradas para sugerir um plano realista.
           </p>
 
           <div class="form-row-2">
             <div class="form-field">
-              <label for="ai-sched-hours">Horas por semana</label>
+              <label for="ai-sched-days">Quero finalizar em (dias)</label>
               <input
-                id="ai-sched-hours"
-                name="horas"
+                id="ai-sched-days"
+                name="diasCorridos"
                 type="number"
-                min="0"
-                max="80"
+                min="1"
+                max="365"
                 step="1"
                 class="input-text"
-                value="${horasSemana}"
+                value="${diasCorridos}"
                 required
               >
             </div>
             <div class="form-field">
-              <label for="ai-sched-minutes">Minutos adicionais</label>
+              <label for="ai-sched-target-date">Data desejada de conclusão</label>
               <input
-                id="ai-sched-minutes"
-                name="minutos"
-                type="number"
-                min="0"
-                max="59"
-                step="1"
+                id="ai-sched-target-date"
+                name="dataAlvo"
+                type="date"
+                min="${escapeHtml(dataMinima)}"
                 class="input-text"
-                value="${minutosSemana}"
+                value="${escapeHtml(dataAlvo)}"
                 required
               >
             </div>
           </div>
 
           <div class="form-field">
-            <label>Dias preferenciais (opcional)</label>
+            <label>Dias disponíveis na semana (opcional)</label>
             <div class="weekday-grid">${diasHtml}</div>
             <small class="text-muted">
-              Se nenhum dia for marcado, a IA escolherá os melhores dias da semana.
+              Se nenhum dia for marcado, a IA escolherá a melhor distribuição dentro do prazo.
             </small>
           </div>
 
@@ -1774,7 +1796,7 @@ export function abrirModalSugerirCronogramaIA({
 
           <div class="modal-actions">
             <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
-            <button type="submit" id="btn-generate-ai-schedule" class="btn btn-ai">
+            <button type="submit" id="btn-generate-ai-schedule" class="btn btn-ai-cyan">
               Gerar Sugestão com IA
             </button>
           </div>
@@ -1783,35 +1805,78 @@ export function abrirModalSugerirCronogramaIA({
     );
 
     const form = document.getElementById("form-ai-schedule");
+    const inputDias = document.getElementById("ai-sched-days");
+    const inputData = document.getElementById("ai-sched-target-date");
     const erroEl = document.getElementById("ai-sched-error");
     const btnGen = document.getElementById("btn-generate-ai-schedule");
 
     form.querySelector("[data-close-modal]").addEventListener("click", fecharModal);
+
+    // Sincronizacao em duas vias: dias -> data-alvo
+    const sincronizarPorDias = () => {
+      const valor = Number.parseInt(inputDias.value, 10);
+      if (!Number.isNaN(valor) && valor >= 1) {
+        const limitado = Math.min(365, valor);
+        diasCorridos = limitado;
+        dataAlvo = adicionarDiasISO(dataHoje, limitado);
+        inputData.value = dataAlvo;
+      }
+    };
+
+    // Sincronizacao em duas vias: data-alvo -> dias
+    const sincronizarPorData = () => {
+      if (!inputData.value) return;
+      const diff = diferencaDiasISO(inputData.value, dataHoje);
+      if (diff >= 1) {
+        diasCorridos = diff;
+        dataAlvo = inputData.value;
+        inputDias.value = String(diff);
+      } else {
+        diasCorridos = 1;
+        dataAlvo = dataMinima;
+        inputDias.value = "1";
+        inputData.value = dataMinima;
+      }
+    };
+
+    inputDias.addEventListener("input", sincronizarPorDias);
+    inputDias.addEventListener("change", sincronizarPorDias);
+    inputData.addEventListener("input", sincronizarPorData);
+    inputData.addEventListener("change", sincronizarPorData);
 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       erroEl.hidden = true;
       erroAtual = "";
 
-      horasSemana = Number.parseInt(document.getElementById("ai-sched-hours").value, 10) || 0;
-      minutosSemana = Number.parseInt(document.getElementById("ai-sched-minutes").value, 10) || 0;
+      const diasInformados = Number.parseInt(inputDias.value, 10);
+      const dataInformada = inputData.value;
       diasPreferenciais = Array.from(
         form.querySelectorAll('input[name="aiPrefDays"]:checked')
       ).map((el) => Number(el.value));
 
-      const totalMinSemana = horasMinutosParaTotalMinutos(horasSemana, minutosSemana);
-      if (horasSemana < 0 || minutosSemana < 0 || minutosSemana > 59 || totalMinSemana <= 0) {
-        erroEl.textContent = "Informe um tempo semanal válido maior que zero (minutos entre 0 e 59).";
+      if (Number.isNaN(diasInformados) || diasInformados < 1) {
+        erroEl.textContent = "Informe um prazo de pelo menos 1 dia.";
         erroEl.hidden = false;
         return;
       }
+
+      if (!dataInformada || diferencaDiasISO(dataInformada, dataHoje) < 1) {
+        erroEl.textContent = "Escolha uma data desejada de conclusão a partir de amanhã.";
+        erroEl.hidden = false;
+        return;
+      }
+
+      diasCorridos = diferencaDiasISO(dataInformada, dataHoje);
+      dataAlvo = dataInformada;
 
       btnGen.disabled = true;
       btnGen.textContent = "Gerando sugestão...";
 
       try {
         sugestaoAtual = await onGerarSugestao({
-          minutosSemanais: totalMinSemana,
+          diasCorridos,
+          dataAlvo,
           diasPreferenciais
         });
         renderizarEtapaResultado();
@@ -1830,28 +1895,37 @@ export function abrirModalSugerirCronogramaIA({
     const nomesDias = sugestaoAtual.diasSemana
       .map((d) => mapaNomes.get(d) || String(d))
       .join(", ");
-    const totalSemanalCalculado =
-      sugestaoAtual.diasSemana.length * sugestaoAtual.minutosPorDia;
+    const metaMin = sugestaoAtual.metaDiariaMinutos || sugestaoAtual.minutosPorDia;
+
+    const alertaHtml = sugestaoAtual.alertaPrazo
+      ? `<div class="alert alert-warn">
+           <strong>Alerta de prazo:</strong> ${escapeHtml(sugestaoAtual.alertaPrazo)}
+         </div>`
+      : "";
 
     abrirModal(
       `Sugestão de Cronograma — ${item.titulo}`,
       `
         <div class="modal-form">
+          ${alertaHtml}
+
           <div class="restore-summary">
+            <div><strong>Duração do plano:</strong> ${escapeHtml(sugestaoAtual.duracaoPlanoTexto)}</div>
             <div><strong>Dias sugeridos:</strong> ${escapeHtml(nomesDias)}</div>
-            <div><strong>Meta diária:</strong> ${formatarMinutos(sugestaoAtual.minutosPorDia)} por dia</div>
-            <div><strong>Total semanal:</strong> ${formatarMinutos(totalSemanalCalculado)}</div>
+            <div><strong>Meta diária:</strong> ${formatarMinutos(metaMin)} por dia</div>
+            <div><strong>Total semanal:</strong> ${escapeHtml(sugestaoAtual.totalSemanalTexto)}</div>
+            <div><strong>Ritmo sugerido:</strong> ${escapeHtml(sugestaoAtual.ritmoSugerido)}</div>
           </div>
 
           <div class="alert alert-info">
-            <strong>Por que essa distribuição:</strong> ${escapeHtml(sugestaoAtual.justificativa)}
+            <strong>Justificativa:</strong> ${escapeHtml(sugestaoAtual.justificativa)}
           </div>
 
           <div id="ai-sched-apply-error" class="alert alert-error" hidden></div>
 
           <div class="modal-actions modal-actions-spread">
             <button type="button" id="btn-ai-sched-back" class="btn btn-secondary">
-              &larr; Ajustar opções
+              &larr; Ajustar prazo
             </button>
             <div class="actions-inline">
               <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
@@ -1861,7 +1935,8 @@ export function abrirModalSugerirCronogramaIA({
             </div>
           </div>
         </div>
-      `
+      `,
+      { larguraGrande: true }
     );
 
     const erroEl = document.getElementById("ai-sched-apply-error");
@@ -1880,7 +1955,7 @@ export function abrirModalSugerirCronogramaIA({
       try {
         await onAplicarSugestao({
           diasSemana: sugestaoAtual.diasSemana,
-          minutosPorDia: sugestaoAtual.minutosPorDia
+          minutosPorDia: metaMin
         });
         fecharModal();
       } catch (erro) {

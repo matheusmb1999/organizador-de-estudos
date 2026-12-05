@@ -964,6 +964,26 @@ tabButtons.forEach((btn) => {
   });
 });
 
+function fecharMenuDetalhe() {
+  const menu = appView.querySelector("[data-detail-menu]");
+  const trigger = appView.querySelector('[data-action="toggle-detail-menu"]');
+  if (menu) menu.hidden = true;
+  if (trigger) trigger.setAttribute("aria-expanded", "false");
+}
+
+// Fecha o menu suspenso de opcoes ao clicar fora ou pressionar Escape
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".dropdown-wrap")) {
+    fecharMenuDetalhe();
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    fecharMenuDetalhe();
+  }
+});
+
 // --- Delegacao de eventos na area dinamica (#app-view) ---
 
 appView.addEventListener("click", async (event) => {
@@ -971,6 +991,20 @@ appView.addEventListener("click", async (event) => {
   if (!actionEl) return;
 
   const action = actionEl.dataset.action;
+
+  if (action === "toggle-detail-menu") {
+    event.stopPropagation();
+    const wrap = actionEl.closest(".dropdown-wrap");
+    const menu = wrap?.querySelector("[data-detail-menu]");
+    if (!menu) return;
+    const abrir = menu.hidden;
+    menu.hidden = !abrir;
+    actionEl.setAttribute("aria-expanded", abrir ? "true" : "false");
+    return;
+  }
+
+  // Fecha o menu suspenso caso outra acao tenha sido acionada
+  fecharMenuDetalhe();
 
   // Evita conflito ao clicar em checkbox/botoes dentro do <summary> do acordeao ou em acoes rapidas de cartoes
   if (action === "edit-theme" || action === "delete-theme") {
@@ -1211,14 +1245,17 @@ appView.addEventListener("click", async (event) => {
 
       abrirModalSugerirCronogramaIA({
         item,
-        onGerarSugestao: async ({ minutosSemanais, diasPreferenciais }) => {
+        onGerarSugestao: async ({ diasCorridos, dataAlvo, diasPreferenciais }) => {
+          const semanasEstimadas = Math.max(1, Math.ceil(diasCorridos / 7));
           try {
             return await sugerirCronogramaComIA({
               titulo: item.titulo,
               modulosPendentes,
               totalModulos: progresso.totalModulos,
+              diasCorridos,
+              dataAlvo,
+              semanasEstimadas,
               avaliacoesFuturas,
-              minutosSemanais,
               diasPreferenciais
             });
           } catch (erro) {

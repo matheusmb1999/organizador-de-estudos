@@ -244,12 +244,33 @@
 }
 
 .btn-ai {
-  background-color: #7c3aed;
-  color: #ffffff;
+  background-color: var(--color-ai-purple-bg);
+  color: var(--color-ai-purple-text);
+  border-color: var(--color-ai-purple-border);
 }
 
 .btn-ai:hover:not(:disabled) {
-  background-color: #6d28d9;
+  background-color: var(--color-ai-purple-hover);
+}
+
+.btn-ai-purple {
+  background-color: var(--color-ai-purple-bg);
+  color: var(--color-ai-purple-text);
+  border-color: var(--color-ai-purple-border);
+}
+
+.btn-ai-purple:hover:not(:disabled) {
+  background-color: var(--color-ai-purple-hover);
+}
+
+.btn-ai-cyan {
+  background-color: var(--color-ai-cyan-bg);
+  color: var(--color-ai-cyan-text);
+  border-color: var(--color-ai-cyan-border);
+}
+
+.btn-ai-cyan:hover:not(:disabled) {
+  background-color: var(--color-ai-cyan-hover);
 }
 
 .btn-link {
@@ -504,8 +525,67 @@
   transition: width 0.25s ease;
 }
 
-.study-card-done .progress-fill {
+.study-card-done .progress-fill,
+.detail-progress-done .progress-fill {
   background-color: var(--color-success);
+}
+
+.detail-progress-done .progress-meta strong {
+  color: var(--color-success-text);
+}
+
+/* --- Menu suspenso (tres pontinhos) na barra de acoes do detalhe --- */
+.dropdown-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.btn-more-options {
+  min-width: 40px;
+  padding: 0.55rem 0.65rem;
+}
+
+.dropdown-menu {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  z-index: 30;
+  min-width: 175px;
+  padding: 0.35rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.dropdown-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-align: left;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.dropdown-item:hover {
+  background-color: var(--color-surface-hover);
+}
+
+.dropdown-item-danger {
+  color: var(--color-error-text);
+}
+
+.dropdown-item-danger:hover {
+  background-color: var(--color-error-bg);
 }
 
 /* --- Tela de Detalhe --- */
@@ -800,6 +880,12 @@
   color: var(--color-info-text);
 }
 
+.alert-warn {
+  background-color: var(--color-warn-bg);
+  border-color: var(--color-warn-border);
+  color: var(--color-warn-text);
+}
+
 /* --- Modais --- */
 .modal-backdrop {
   position: fixed;
@@ -1006,7 +1092,16 @@
 }
 
 .detail-schedule-box {
-  min-width: 210px;
+  min-width: 250px;
+  gap: 0.45rem;
+}
+
+.schedule-box-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
 }
 
 .schedule-value {
@@ -1236,6 +1331,21 @@
   gap: 0.5rem;
 }
 
+.ai-theme-number {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--color-primary-text);
+  background-color: var(--color-primary-soft);
+  border: 1px solid var(--color-info-border);
+}
+
 .ai-preview-theme-header .input-text {
   font-weight: 600;
 }
@@ -1331,6 +1441,22 @@
 
 .external-link-btn {
   text-decoration: none;
+}
+
+.notebook-label-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.notebook-svg-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  color: var(--color-primary-text);
+}
+
+.external-link-btn .notebook-svg-icon {
+  color: currentColor;
 }
 
 /* --- Barra Global do Cronometro (quando navegando em outra tela) --- */

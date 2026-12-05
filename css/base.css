@@ -25,6 +25,16 @@
   --color-schedule-bg: rgba(129, 140, 248, 0.18);
   --color-schedule-text: #c7d2fe;
 
+  --color-ai-purple-bg: rgba(139, 92, 246, 0.18);
+  --color-ai-purple-border: rgba(167, 139, 250, 0.42);
+  --color-ai-purple-text: #ddd6fe;
+  --color-ai-purple-hover: rgba(139, 92, 246, 0.3);
+
+  --color-ai-cyan-bg: rgba(6, 182, 212, 0.16);
+  --color-ai-cyan-border: rgba(34, 211, 238, 0.4);
+  --color-ai-cyan-text: #a5f3fc;
+  --color-ai-cyan-hover: rgba(6, 182, 212, 0.28);
+
   --color-success: #10b981;
   --color-success-bg: rgba(16, 185, 129, 0.16);
   --color-success-border: rgba(16, 185, 129, 0.38);
@@ -78,6 +88,16 @@
 
   --color-schedule-bg: #eef2ff;
   --color-schedule-text: #4338ca;
+
+  --color-ai-purple-bg: #f3e8ff;
+  --color-ai-purple-border: #d8b4fe;
+  --color-ai-purple-text: #6b21a8;
+  --color-ai-purple-hover: #e9d5ff;
+
+  --color-ai-cyan-bg: #ecfeff;
+  --color-ai-cyan-border: #67e8f9;
+  --color-ai-cyan-text: #0e7490;
+  --color-ai-cyan-hover: #cffafe;
 
   --color-success: #059669;
   --color-success-bg: #ecfdf5;

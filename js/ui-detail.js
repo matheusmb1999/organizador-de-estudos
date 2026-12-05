@@ -13,6 +13,24 @@ import {
 } from "./logic.js";
 import { obterResumoTimer, POMODORO_PRESETS } from "./timer.js";
 
+// Icone SVG inline do Gemini Notebook (NotebookLM: arcos concentricos + estrela Gemini)
+const ICONE_NOTEBOOK_GEMINI = `
+  <svg class="notebook-svg-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M4 17.5a8 8 0 0 1 16 0"></path>
+    <path d="M7.2 17.5a4.8 4.8 0 0 1 9.6 0"></path>
+    <path d="M10.4 17.5a1.6 1.6 0 0 1 3.2 0"></path>
+    <path d="M18.5 3.5l.6 1.9 1.9.6-1.9.6-.6 1.9-.6-1.9-1.9-.6 1.9-.6z" fill="currentColor" stroke="none"></path>
+  </svg>
+`;
+
+const ICONE_TRES_PONTOS = `
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+    <circle cx="12" cy="5" r="1.8"></circle>
+    <circle cx="12" cy="12" r="1.8"></circle>
+    <circle cx="12" cy="19" r="1.8"></circle>
+  </svg>
+`;
+
 /**
  * Renderiza um tema em acordeao (<details>) com seta indicativa, badge contextual e modulos/aulas.
  */
@@ -481,6 +499,8 @@ export function renderizarDetalhe(container, state) {
         </ul>`
       : `<p class="text-muted empty-inline">Nenhum bloco de horas registrado para ${escapeHtml(rotulos.esteItem)} ainda.</p>`;
 
+  const progressoConcluido = finalizado || progresso.percentual >= 100;
+
   container.innerHTML = `
     <div class="detail-nav">
       <button type="button" class="btn btn-secondary btn-sm" data-action="back-to-dashboard">
@@ -518,61 +538,51 @@ export function renderizarDetalhe(container, state) {
           </button>
           <button
             type="button"
-            class="btn btn-ai"
-            data-action="open-import-ai"
-            data-item-id="${escapeHtml(item.id)}"
-          >
-            Importar Plano com IA
-          </button>
-          <button
-            type="button"
-            class="btn btn-secondary"
-            data-action="open-edit-schedule"
-            data-item-id="${escapeHtml(item.id)}"
-          >
-            Editar Cronograma
-          </button>
-          ${
-            item.tipo === "faculdade"
-              ? `<button
-                   type="button"
-                   class="btn btn-ai"
-                   data-action="open-ai-schedule"
-                   data-item-id="${escapeHtml(item.id)}"
-                 >
-                   Sugerir Cronograma com IA
-                 </button>`
-              : ""
-          }
-          <button
-            type="button"
             class="btn btn-secondary"
             data-action="toggle-item-status"
             data-item-id="${escapeHtml(item.id)}"
           >
             ${finalizado ? escapeHtml(rotulos.reabrirLabel) : escapeHtml(rotulos.marcarFinalizado)}
           </button>
-          <button
-            type="button"
-            class="btn btn-secondary"
-            data-action="${item.tipo === "curso" ? "edit-course" : "rename-item"}"
-            data-item-id="${escapeHtml(item.id)}"
-          >
-            ${item.tipo === "curso" ? "Editar Curso" : "Renomear"}
-          </button>
-          <button
-            type="button"
-            class="btn btn-danger-outline"
-            data-action="delete-item"
-            data-item-id="${escapeHtml(item.id)}"
-          >
-            Excluir
-          </button>
+
+          <div class="dropdown-wrap">
+            <button
+              type="button"
+              class="btn btn-secondary btn-more-options"
+              data-action="toggle-detail-menu"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-label="Mais opções"
+              title="Mais opções"
+            >
+              ${ICONE_TRES_PONTOS}
+            </button>
+            <div class="dropdown-menu" data-detail-menu role="menu" hidden>
+              <button
+                type="button"
+                class="dropdown-item"
+                role="menuitem"
+                data-action="${item.tipo === "curso" ? "edit-course" : "rename-item"}"
+                data-item-id="${escapeHtml(item.id)}"
+              >
+                ${item.tipo === "curso" ? "Editar Curso" : "Renomear"}
+              </button>
+              <button
+                type="button"
+                class="dropdown-item dropdown-item-danger"
+                role="menuitem"
+                data-action="delete-item"
+                data-item-id="${escapeHtml(item.id)}"
+              >
+                Excluir
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
       <div class="detail-metrics">
-        <div class="detail-progress">
+        <div class="detail-progress ${progressoConcluido ? "detail-progress-done" : ""}">
           <div class="progress-meta">
             <span>Progresso Geral (${progresso.modulosConcluidos}/${progresso.totalModulos} ${escapeHtml(rotulos.unidadePlural)})</span>
             <strong>${progresso.percentual}%</strong>
@@ -592,21 +602,38 @@ export function renderizarDetalhe(container, state) {
           <strong class="schedule-value">
             ${resumoCronograma ? escapeHtml(resumoCronograma) : "Não definido"}
           </strong>
-          <button
-            type="button"
-            class="btn-link"
-            data-action="open-edit-schedule"
-            data-item-id="${escapeHtml(item.id)}"
-          >
-            ${resumoCronograma ? "Alterar meta e dias" : "Definir meta e dias"}
-          </button>
+          <div class="schedule-box-actions">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              data-action="open-edit-schedule"
+              data-item-id="${escapeHtml(item.id)}"
+            >
+              Editar Cronograma
+            </button>
+            ${
+              item.tipo === "faculdade"
+                ? `<button
+                     type="button"
+                     class="btn btn-ai-cyan btn-sm"
+                     data-action="open-ai-schedule"
+                     data-item-id="${escapeHtml(item.id)}"
+                   >
+                     Sugerir Cronograma com IA
+                   </button>`
+                : ""
+            }
+          </div>
         </div>
       </div>
 
       <div class="detail-extras-grid">
         <div class="detail-extra-box">
           <div class="detail-extra-header">
-            <span class="stat-label">Notebook Gemini</span>
+            <span class="stat-label notebook-label-row">
+              ${ICONE_NOTEBOOK_GEMINI}
+              <span>Notebook Gemini</span>
+            </span>
             ${
               notebookUrl
                 ? `<div class="row-actions">
@@ -640,7 +667,8 @@ export function renderizarDetalhe(container, state) {
                      rel="noopener noreferrer"
                      class="btn btn-secondary btn-sm external-link-btn"
                    >
-                     Abrir Notebook Gemini &#8599;
+                     ${ICONE_NOTEBOOK_GEMINI}
+                     <span>Abrir Notebook Gemini &#8599;</span>
                    </a>`
                 : `<span class="text-muted text-sm">Nenhum link salvo</span>
                    <button
@@ -710,6 +738,14 @@ export function renderizarDetalhe(container, state) {
             ${escapeHtml(rotulos.marcarTodasUnidades)} conclui o tema automaticamente. Desmarcar ou adicionar um novo item reabre o tema e ${escapeHtml(rotulos.artigo)} ${escapeHtml(rotulos.substantivoMinusculo)} se estiver concluíd${escapeHtml(rotulos.artigo)}.
           </p>
         </div>
+        <button
+          type="button"
+          class="btn btn-ai-purple btn-sm"
+          data-action="open-import-ai"
+          data-item-id="${escapeHtml(item.id)}"
+        >
+          Importar Plano com IA
+        </button>
       </div>
 
       <form class="inline-add-form add-theme-form" data-action="add-theme">
