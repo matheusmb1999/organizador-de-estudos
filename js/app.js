@@ -55,6 +55,7 @@ import {
 import { renderizarDashboard } from "./ui-dashboard.js";
 import { renderizarDetalhe, renderizarDetalheIdioma } from "./ui-detail.js";
 import {
+  abrirModalAnotacoesRapidas,
   abrirModalAvaliacao,
   abrirModalConfirmarExclusaoSemestre,
   abrirModalCronograma,
@@ -666,6 +667,22 @@ async function handleSalvarNotebook(itemId, notebookUrl) {
   );
 }
 
+async function handleSalvarAnotacoesItem(itemId, quickNotes) {
+  const uid = state.user.uid;
+  const item = state.studyItems.find((i) => i.id === itemId);
+  if (!item) return;
+
+  const valor = typeof quickNotes === "string" ? quickNotes.trim() : "";
+  await atualizarItemEstudo(uid, item.id, { quickNotes: valor });
+  item.quickNotes = valor;
+
+  renderizar();
+  exibirBanner(
+    "success",
+    valor ? "Anotações rápidas salvas." : "Anotações rápidas limpas."
+  );
+}
+
 async function handleRenomearItem(itemId, novoTitulo) {
   const uid = state.user.uid;
   const item = state.studyItems.find((i) => i.id === itemId);
@@ -1102,6 +1119,21 @@ async function handleSalvarNotebookIdioma(languageId, notebookUrl) {
   );
 }
 
+async function handleSalvarAnotacoesIdioma(languageId, quickNotes) {
+  const uid = state.user.uid;
+  const idioma = state.languages.find((l) => l.id === languageId);
+  if (!idioma) return;
+
+  const valor = typeof quickNotes === "string" ? quickNotes.trim() : "";
+  await atualizarIdioma(uid, idioma.id, { quickNotes: valor });
+  idioma.quickNotes = valor;
+  renderizar();
+  exibirBanner(
+    "success",
+    valor ? "Anotações rápidas salvas." : "Anotações rápidas limpas."
+  );
+}
+
 async function persistirNiveisIdioma(idioma, novosNiveis) {
   const uid = state.user.uid;
   const ordenados = ordenarNiveisIdioma(novosNiveis);
@@ -1417,6 +1449,17 @@ appView.addEventListener("click", async (event) => {
       break;
     }
 
+    case "edit-language-quick-notes": {
+      const idioma = state.languages.find((l) => l.id === actionEl.dataset.languageId);
+      if (!idioma) break;
+      abrirModalAnotacoesRapidas({
+        titulo: idioma.nome,
+        quickNotes: idioma.quickNotes || "",
+        onSubmit: (texto) => handleSalvarAnotacoesIdioma(idioma.id, texto)
+      });
+      break;
+    }
+
     case "open-add-level": {
       const idioma = obterIdiomaSelecionado();
       if (!idioma) break;
@@ -1591,6 +1634,17 @@ appView.addEventListener("click", async (event) => {
       } catch (erro) {
         exibirBanner("error", traduzirErroFirestore(erro));
       }
+      break;
+    }
+
+    case "edit-quick-notes": {
+      const item = state.studyItems.find((i) => i.id === actionEl.dataset.itemId);
+      if (!item) break;
+      abrirModalAnotacoesRapidas({
+        titulo: item.titulo,
+        quickNotes: item.quickNotes || "",
+        onSubmit: (texto) => handleSalvarAnotacoesItem(item.id, texto)
+      });
       break;
     }
 

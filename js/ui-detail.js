@@ -33,6 +33,98 @@ const ICONE_TRES_PONTOS = `
   </svg>
 `;
 
+const ICONE_LAPIS = `
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path>
+  </svg>
+`;
+
+const ICONE_BLOCO_NOTAS = `
+  <svg class="notebook-svg-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path>
+    <path d="M14 2v4a2 2 0 0 0 2 2h4"></path>
+    <path d="M8 13h8"></path>
+    <path d="M8 17h6"></path>
+  </svg>
+`;
+
+/**
+ * Renderiza o controle do Notebook Gemini no cabecalho:
+ * - Com link salvo: botao dividido [ icone Notebook Gemini ↗ | lapis ]
+ * - Sem link salvo: botao unico "+ Notebook Gemini"
+ */
+function renderizarControleNotebookHeader({ notebookUrl, editAction, idAttr, idValue }) {
+  if (notebookUrl) {
+    return `
+      <div class="notebook-split-btn">
+        <a
+          href="${escapeHtml(notebookUrl)}"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="notebook-split-main"
+          title="Abrir Notebook Gemini em nova aba"
+        >
+          ${ICONE_NOTEBOOK_GEMINI}
+          <span>Notebook Gemini &#8599;</span>
+        </a>
+        <button
+          type="button"
+          class="notebook-split-edit"
+          data-action="${escapeHtml(editAction)}"
+          ${idAttr}="${escapeHtml(idValue)}"
+          aria-label="Editar ou remover link do Notebook Gemini"
+          title="Editar ou remover link"
+        >
+          ${ICONE_LAPIS}
+        </button>
+      </div>
+    `;
+  }
+
+  return `
+    <button
+      type="button"
+      class="btn btn-notebook-gemini"
+      data-action="${escapeHtml(editAction)}"
+      ${idAttr}="${escapeHtml(idValue)}"
+    >
+      ${ICONE_NOTEBOOK_GEMINI}
+      <span>+ Notebook Gemini</span>
+    </button>
+  `;
+}
+
+/**
+ * Renderiza o card em largura total "Anotacoes Rapidas" (Disciplinas, Cursos e Idiomas).
+ */
+function renderizarCardAnotacoesRapidas({ quickNotes, editAction, idAttr, idValue }) {
+  const texto = typeof quickNotes === "string" ? quickNotes.trim() : "";
+
+  return `
+    <div class="detail-extra-box">
+      <div class="detail-extra-header">
+        <span class="stat-label notebook-label-row">
+          ${ICONE_BLOCO_NOTAS}
+          <span>Anotações Rápidas</span>
+        </span>
+        <button
+          type="button"
+          class="btn-icon"
+          data-action="${escapeHtml(editAction)}"
+          ${idAttr}="${escapeHtml(idValue)}"
+        >
+          Editar
+        </button>
+      </div>
+      ${
+        texto
+          ? `<p class="quick-notes-body">${escapeHtml(texto)}</p>`
+          : `<p class="text-muted text-sm empty-inline">Nenhuma anotação salva.</p>`
+      }
+    </div>
+  `;
+}
+
 /**
  * Renderiza um tema em acordeao (<details>) com seta indicativa, badge contextual e modulos/aulas.
  */
@@ -109,14 +201,10 @@ function renderizarTemaAcordeao(tema, item, expandedThemeIds) {
         </div>
 
         <div class="theme-summary-right">
-          <span class="theme-toggle-hint" aria-hidden="true">
-            <span class="hint-closed">${escapeHtml(rotulos.verUnidades)}</span>
-            <span class="hint-open">Ocultar</span>
-          </span>
           <span class="status-pill ${tema.concluido ? "status-done" : "status-active"}">
             ${tema.concluido ? "Concluído" : "Em andamento"}
           </span>
-          <span class="text-muted text-sm">${concluidos}/${modulos.length} ${escapeHtml(rotulos.unidadePlural)}</span>
+          <span class="theme-count text-muted text-sm">${concluidos}/${modulos.length} ${escapeHtml(rotulos.unidadePlural)}</span>
           <button
             type="button"
             class="btn-icon"
@@ -330,8 +418,8 @@ function renderizarBlocoCronometro(item, state) {
 }
 
 /**
- * Renderiza o card compacto de Avaliacoes (EXCLUSIVO de disciplinas da Faculdade),
- * posicionado lado a lado com o Notebook Gemini no grid de 2 colunas.
+ * Renderiza o card em largura total de Avaliacoes (EXCLUSIVO de disciplinas da Faculdade),
+ * com grid responsivo de ate 3 colunas no desktop e 1 coluna no mobile.
  */
 function renderizarCardAvaliacoesDisciplina(item) {
   if (item.tipo !== "faculdade") return "";
@@ -340,7 +428,7 @@ function renderizarCardAvaliacoesDisciplina(item) {
 
   const listaHtml =
     avaliacoes.length > 0
-      ? `<ul class="exam-list">
+      ? `<ul class="exams-grid">
           ${avaliacoes
             .map(
               (av) => `
@@ -509,8 +597,8 @@ export function renderizarDetalhe(container, state) {
     </div>
 
     <section class="card detail-header">
-      <div class="panel-header-top">
-        <div>
+      <div class="detail-header-top">
+        <div class="detail-title-col">
           <div class="eyebrow-row">
             <span class="badge">${escapeHtml(rotulos.substantivoCompleto)}</span>
             ${
@@ -526,7 +614,7 @@ export function renderizarDetalhe(container, state) {
           <h1 class="page-title">${escapeHtml(item.titulo)}</h1>
         </div>
 
-        <div class="actions-inline">
+        <div class="detail-actions-col">
           <button
             type="button"
             class="btn btn-primary"
@@ -536,6 +624,14 @@ export function renderizarDetalhe(container, state) {
           >
             + Registrar Horas
           </button>
+
+          ${renderizarControleNotebookHeader({
+            notebookUrl,
+            editAction: "edit-notebook",
+            idAttr: "data-item-id",
+            idValue: item.id
+          })}
+
           <button
             type="button"
             class="btn btn-secondary"
@@ -627,62 +723,7 @@ export function renderizarDetalhe(container, state) {
         </div>
       </div>
 
-      <div class="detail-extras-grid">
-        <div class="detail-extra-box">
-          <div class="detail-extra-header">
-            <span class="stat-label notebook-label-row">
-              ${ICONE_NOTEBOOK_GEMINI}
-              <span>Notebook Gemini</span>
-            </span>
-            ${
-              notebookUrl
-                ? `<div class="row-actions">
-                     <button
-                       type="button"
-                       class="btn-icon"
-                       data-action="edit-notebook"
-                       data-item-id="${escapeHtml(item.id)}"
-                     >
-                       Editar
-                     </button>
-                     <button
-                       type="button"
-                       class="btn-icon btn-icon-danger"
-                       data-action="remove-notebook"
-                       data-item-id="${escapeHtml(item.id)}"
-                     >
-                       Remover
-                     </button>
-                   </div>`
-                : ""
-            }
-          </div>
-
-          <div class="detail-extra-content">
-            ${
-              notebookUrl
-                ? `<a
-                     href="${escapeHtml(notebookUrl)}"
-                     target="_blank"
-                     rel="noopener noreferrer"
-                     class="btn btn-secondary btn-sm external-link-btn"
-                   >
-                     ${ICONE_NOTEBOOK_GEMINI}
-                     <span>Abrir Notebook Gemini &#8599;</span>
-                   </a>`
-                : `<span class="text-muted text-sm">Nenhum link salvo</span>
-                   <button
-                     type="button"
-                     class="btn btn-secondary btn-sm"
-                     data-action="edit-notebook"
-                     data-item-id="${escapeHtml(item.id)}"
-                   >
-                     + Adicionar link
-                   </button>`
-            }
-          </div>
-        </div>
-
+      <div class="detail-full-stack">
         ${
           item.tipo === "curso"
             ? `<div class="detail-extra-box">
@@ -725,6 +766,13 @@ export function renderizarDetalhe(container, state) {
                </div>`
             : renderizarCardAvaliacoesDisciplina(item)
         }
+
+        ${renderizarCardAnotacoesRapidas({
+          quickNotes: item.quickNotes,
+          editAction: "edit-quick-notes",
+          idAttr: "data-item-id",
+          idValue: item.id
+        })}
       </div>
     </section>
 
@@ -789,10 +837,9 @@ function renderizarNivelIdiomaAcordeao(nivel, idioma, expandedLevelIds) {
       }">${escapeHtml(nivel.tipoCertificado)}</span>`
     : "";
 
-  const indicadorProgresso =
-    metas.length > 0
-      ? `<span class="text-muted text-sm">${metasConcluidas}/${metas.length} metas</span>`
-      : "";
+  const indicadorProgresso = `<span class="theme-count text-muted text-sm">${
+    metas.length > 0 ? `${metasConcluidas}/${metas.length} metas` : ""
+  }</span>`;
 
   const metasHtml =
     metas.length > 0
@@ -860,10 +907,6 @@ function renderizarNivelIdiomaAcordeao(nivel, idioma, expandedLevelIds) {
         </div>
 
         <div class="theme-summary-right">
-          <span class="theme-toggle-hint" aria-hidden="true">
-            <span class="hint-closed">Ver detalhes</span>
-            <span class="hint-open">Ocultar</span>
-          </span>
           <span class="status-pill ${nivel.concluido ? "status-done" : "status-active"}">
             ${nivel.concluido ? "Concluído" : "Em andamento"}
           </span>
@@ -1022,8 +1065,8 @@ export function renderizarDetalheIdioma(container, state) {
     </div>
 
     <section class="card detail-header">
-      <div class="panel-header-top">
-        <div>
+      <div class="detail-header-top">
+        <div class="detail-title-col">
           <div class="eyebrow-row">
             <span class="badge badge-language-tag">Idioma</span>
             ${
@@ -1038,7 +1081,7 @@ export function renderizarDetalheIdioma(container, state) {
           <h1 class="page-title">${escapeHtml(idioma.nome)}</h1>
         </div>
 
-        <div class="actions-inline">
+        <div class="detail-actions-col">
           <button
             type="button"
             class="btn btn-primary"
@@ -1048,6 +1091,13 @@ export function renderizarDetalheIdioma(container, state) {
           >
             + Registrar Horas
           </button>
+
+          ${renderizarControleNotebookHeader({
+            notebookUrl,
+            editAction: "edit-language-notebook",
+            idAttr: "data-language-id",
+            idValue: idioma.id
+          })}
 
           <div class="dropdown-wrap">
             <button
@@ -1102,61 +1152,13 @@ export function renderizarDetalheIdioma(container, state) {
         </div>
       </div>
 
-      <div class="detail-extras-grid detail-extras-single">
-        <div class="detail-extra-box">
-          <div class="detail-extra-header">
-            <span class="stat-label notebook-label-row">
-              ${ICONE_NOTEBOOK_GEMINI}
-              <span>Notebook Gemini</span>
-            </span>
-            ${
-              notebookUrl
-                ? `<div class="row-actions">
-                     <button
-                       type="button"
-                       class="btn-icon"
-                       data-action="edit-language-notebook"
-                       data-language-id="${escapeHtml(idioma.id)}"
-                     >
-                       Editar
-                     </button>
-                     <button
-                       type="button"
-                       class="btn-icon btn-icon-danger"
-                       data-action="remove-language-notebook"
-                       data-language-id="${escapeHtml(idioma.id)}"
-                     >
-                       Remover
-                     </button>
-                   </div>`
-                : ""
-            }
-          </div>
-
-          <div class="detail-extra-content">
-            ${
-              notebookUrl
-                ? `<a
-                     href="${escapeHtml(notebookUrl)}"
-                     target="_blank"
-                     rel="noopener noreferrer"
-                     class="btn btn-secondary btn-sm external-link-btn"
-                   >
-                     ${ICONE_NOTEBOOK_GEMINI}
-                     <span>Abrir Notebook Gemini &#8599;</span>
-                   </a>`
-                : `<span class="text-muted text-sm">Nenhum link salvo</span>
-                   <button
-                     type="button"
-                     class="btn btn-secondary btn-sm"
-                     data-action="edit-language-notebook"
-                     data-language-id="${escapeHtml(idioma.id)}"
-                   >
-                     + Adicionar link
-                   </button>`
-            }
-          </div>
-        </div>
+      <div class="detail-full-stack">
+        ${renderizarCardAnotacoesRapidas({
+          quickNotes: idioma.quickNotes,
+          editAction: "edit-language-quick-notes",
+          idAttr: "data-language-id",
+          idValue: idioma.id
+        })}
       </div>
     </section>
 

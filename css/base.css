@@ -35,6 +35,12 @@
   --color-ai-cyan-text: #a5f3fc;
   --color-ai-cyan-hover: rgba(6, 182, 212, 0.28);
 
+  --color-notebook-bg: #1e1b4b;
+  --color-notebook-hover: #2e286b;
+  --color-notebook-border: #6366f1;
+  --color-notebook-divider: rgba(165, 180, 252, 0.28);
+  --color-notebook-text: #e0e7ff;
+
   --color-timer-seg-bg: #0f172a;
   --color-timer-seg-active-bg: #263449;
   --color-timer-seg-active-border: #3d4f6a;
@@ -108,6 +114,12 @@
   --color-ai-cyan-border: #67e8f9;
   --color-ai-cyan-text: #0e7490;
   --color-ai-cyan-hover: #cffafe;
+
+  --color-notebook-bg: #eef2ff;
+  --color-notebook-hover: #e0e7ff;
+  --color-notebook-border: #6366f1;
+  --color-notebook-divider: rgba(79, 70, 229, 0.25);
+  --color-notebook-text: #3730a3;
 
   --color-timer-seg-bg: #f1f5f9;
   --color-timer-seg-active-bg: #ffffff;

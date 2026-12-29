@@ -2,7 +2,7 @@
 // Estrategia Network-First apenas para assets locais (mesma origem, metodo GET).
 // NUNCA intercepta APIs externas (Firebase, Google, gstatic, reCAPTCHA, jsDelivr, etc.).
 
-const CACHE_NAME = "organizador-estudos-v5";
+const CACHE_NAME = "organizador-estudos-v8";
 
 const LOCAL_ASSETS = [
   "./",

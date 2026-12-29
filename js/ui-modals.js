@@ -2177,3 +2177,67 @@ export function abrirModalNivelIdioma({ nivel = null, onSubmit }) {
     }
   });
 }
+
+/**
+ * Modal — Editar Anotacoes Rapidas (Disciplina, Curso ou Idioma).
+ */
+export function abrirModalAnotacoesRapidas({ titulo, quickNotes = "", onSubmit }) {
+  const textoAtual = typeof quickNotes === "string" ? quickNotes : "";
+
+  abrirModal(
+    `Anotações Rápidas — ${titulo}`,
+    `
+      <form id="form-quick-notes" class="modal-form">
+        <div class="form-field">
+          <label for="quick-notes-input">Anotações</label>
+          <textarea
+            id="quick-notes-input"
+            name="quickNotes"
+            class="input-textarea"
+            rows="7"
+            placeholder="Escreva lembretes, tópicos importantes, observações ou pendências..."
+          >${escapeHtml(textoAtual)}</textarea>
+          <small class="text-muted">
+            Quebras de linha são preservadas. Deixe em branco e salve para limpar as anotações.
+          </small>
+        </div>
+
+        <div id="modal-form-error" class="alert alert-error" hidden></div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" id="btn-save-quick-notes" class="btn btn-primary">
+            Salvar Anotações
+          </button>
+        </div>
+      </form>
+    `
+  );
+
+  const form = document.getElementById("form-quick-notes");
+  const textarea = document.getElementById("quick-notes-input");
+  const erroEl = document.getElementById("modal-form-error");
+  const btnSave = document.getElementById("btn-save-quick-notes");
+
+  form.querySelector("[data-close-modal]").addEventListener("click", fecharModal);
+  textarea.focus();
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    erroEl.hidden = true;
+
+    const textoLimpo = textarea.value.trim();
+
+    btnSave.disabled = true;
+    btnSave.textContent = "Salvando...";
+    try {
+      await onSubmit(textoLimpo);
+      fecharModal();
+    } catch (erro) {
+      erroEl.textContent = erro.message || "Não foi possível salvar as anotações.";
+      erroEl.hidden = false;
+      btnSave.disabled = false;
+      btnSave.textContent = "Salvar Anotações";
+    }
+  });
+}

@@ -597,7 +597,93 @@
 .detail-header {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1.15rem;
+}
+
+.detail-header-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.detail-title-col {
+  flex: 1;
+  min-width: 0;
+}
+
+.detail-title-col .page-title {
+  overflow-wrap: anywhere;
+  margin-bottom: 0;
+}
+
+.detail-actions-col {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Botao dividido (split button) e botao unico do Notebook Gemini */
+.btn-notebook-gemini {
+  background-color: var(--color-notebook-bg);
+  color: var(--color-notebook-text);
+  border-color: var(--color-notebook-border);
+}
+
+.btn-notebook-gemini:hover:not(:disabled) {
+  background-color: var(--color-notebook-hover);
+}
+
+.notebook-split-btn {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-notebook-border);
+  background-color: var(--color-notebook-bg);
+  color: var(--color-notebook-text);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.notebook-split-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.56rem 0.9rem;
+  color: inherit;
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+
+.notebook-split-main:hover {
+  background-color: var(--color-notebook-hover);
+}
+
+.notebook-split-edit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.65rem;
+  border: none;
+  border-left: 1px solid var(--color-notebook-divider);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.notebook-split-edit:hover {
+  background-color: var(--color-notebook-hover);
+}
+
+.notebook-split-main .notebook-svg-icon,
+.btn-notebook-gemini .notebook-svg-icon {
+  color: currentColor;
 }
 
 .detail-metrics {
@@ -675,6 +761,7 @@
   display: flex;
   align-items: center;
   gap: 0.65rem;
+  flex: 1;
   min-width: 0;
 }
 
@@ -699,30 +786,6 @@
   border-color: var(--color-primary);
 }
 
-.theme-toggle-hint {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.18rem 0.55rem;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--color-primary-text);
-  background-color: var(--color-primary-soft);
-  white-space: nowrap;
-}
-
-.theme-toggle-hint .hint-open {
-  display: none;
-}
-
-.theme-accordion[open] .theme-toggle-hint .hint-closed {
-  display: none;
-}
-
-.theme-accordion[open] .theme-toggle-hint .hint-open {
-  display: inline;
-}
-
 .theme-title {
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -736,8 +799,21 @@
 .theme-summary-right {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
+  gap: 0.55rem;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+
+.theme-summary-right .status-pill {
+  min-width: 110px;
+  justify-content: center;
+}
+
+.theme-count {
+  min-width: 96px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .theme-body {
@@ -1368,10 +1444,10 @@
   flex-wrap: wrap;
 }
 
-/* --- Notebook Gemini e Informacoes Extras de Curso --- */
-.detail-extras-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+/* --- Blocos em Largura Total no Detalhe (Avaliacoes, Info Curso, Anotacoes Rapidas) --- */
+.detail-full-stack {
+  display: flex;
+  flex-direction: column;
   gap: 0.85rem;
 }
 
@@ -1379,10 +1455,10 @@
   background-color: var(--color-surface-alt);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  padding: 0.9rem 1rem;
+  padding: 0.95rem 1.05rem;
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.65rem;
 }
 
 .detail-extra-header {
@@ -1390,6 +1466,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  flex-wrap: wrap;
 }
 
 .detail-extra-content {
@@ -1402,8 +1479,8 @@
 
 .course-meta-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 0.65rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
 }
 
 .course-meta-item {
@@ -1411,6 +1488,26 @@
   flex-direction: column;
   gap: 0.15rem;
   font-size: 0.9rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.exams-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.quick-notes-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--color-text);
+  margin: 0;
 }
 
 .external-link-btn {

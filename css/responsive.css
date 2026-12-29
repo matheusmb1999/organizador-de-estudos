@@ -14,6 +14,22 @@
     grid-template-columns: 1fr;
   }
 
+  .detail-header-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.9rem;
+  }
+
+  .detail-actions-col {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .exams-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .topbar-inner {
     flex-direction: column;
     align-items: stretch;
@@ -135,8 +151,24 @@
     min-height: 0;
   }
 
-  .detail-extras-grid {
+  .course-meta-list,
+  .exams-grid {
     grid-template-columns: 1fr;
+  }
+
+  .detail-actions-col .btn:not(.btn-more-options),
+  .detail-actions-col .notebook-split-btn {
+    flex: 1 1 auto;
+  }
+
+  .notebook-split-main {
+    flex: 1;
+    justify-content: center;
+    min-height: 42px;
+  }
+
+  .notebook-split-edit {
+    min-width: 42px;
   }
 
   .detail-hours-box,
@@ -194,6 +226,17 @@
   .theme-summary-right {
     width: 100%;
     justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .theme-summary-right .status-pill,
+  .theme-summary-right .theme-count {
+    min-width: 0;
+    text-align: left;
+  }
+
+  .theme-summary-right .theme-count:empty {
+    display: none;
   }
 
   .theme-checkbox,
