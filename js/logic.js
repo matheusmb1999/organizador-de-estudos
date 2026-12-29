@@ -63,11 +63,22 @@ export function formatarDataBR(dataISO) {
 }
 
 /**
- * Converte "AAAA-MM-DD" para timestamp UTC de meia-noite para calculo exato de dias inteiros.
+ * Converte "AAAA-MM-DD" para objeto Date no horario local (00:00:00),
+ * evitando desvios de fuso horario (ex.: UTC-3 recuando 1 dia).
  */
-function dataISOParaDiaUTC(dataISO) {
-  const [ano, mes, dia] = dataISO.split("-").map(Number);
-  return Date.UTC(ano, mes - 1, dia);
+export function dataISOParaLocal(dataISO) {
+  const [ano, mes, dia] = String(dataISO).split("-").map(Number);
+  return new Date(ano, mes - 1, dia);
+}
+
+/**
+ * Calcula a diferenca em dias inteiros entre duas datas ISO no calendario local (destino - origem).
+ */
+export function diferencaDiasLocal(dataDestinoISO, dataOrigemISO = hojeISO()) {
+  const msPorDia = 24 * 60 * 60 * 1000;
+  const destino = dataISOParaLocal(dataDestinoISO);
+  const origem = dataISOParaLocal(dataOrigemISO);
+  return Math.round((destino.getTime() - origem.getTime()) / msPorDia);
 }
 
 /**
@@ -85,10 +96,7 @@ export function calcularContadorSemestre(dataFim, dataReferenciaISO = hojeISO())
     };
   }
 
-  const msPorDia = 24 * 60 * 60 * 1000;
-  const diffDias = Math.round(
-    (dataISOParaDiaUTC(dataFim) - dataISOParaDiaUTC(dataReferenciaISO)) / msPorDia
-  );
+  const diffDias = diferencaDiasLocal(dataFim, dataReferenciaISO);
 
   if (diffDias < 0) {
     return {
@@ -118,6 +126,29 @@ export function calcularContadorSemestre(dataFim, dataReferenciaISO = hojeISO())
     encerrado: false,
     diasRestantes: diffDias,
     texto: `Faltam ${diffDias} dias`
+  };
+}
+
+/**
+ * Verifica se a data de inicio do semestre esta no futuro (usando calculo local).
+ * Quando futura, retorna o texto do selo discreto (ex.: "Inicia em 10/02 • faltam 42 dias").
+ */
+export function calcularStatusInicioSemestre(dataInicio, dataReferenciaISO = hojeISO()) {
+  if (!dataInicio || typeof dataInicio !== "string") {
+    return { futuro: false, diasRestantes: 0, texto: "" };
+  }
+
+  const diffDias = diferencaDiasLocal(dataInicio, dataReferenciaISO);
+  if (diffDias <= 0) {
+    return { futuro: false, diasRestantes: 0, texto: "" };
+  }
+
+  const diaMes = formatarDataDiaMes(dataInicio);
+  const sufixo = diffDias === 1 ? "falta 1 dia" : `faltam ${diffDias} dias`;
+  return {
+    futuro: true,
+    diasRestantes: diffDias,
+    texto: `Inicia em ${diaMes} • ${sufixo}`
   };
 }
 
@@ -761,6 +792,68 @@ export function listarProximasAvaliacoes(disciplinasAtivas, dataReferenciaISO = 
       sensitivity: "base"
     });
   });
+}
+
+// --- Datas Importantes do Semestre (aba Faculdade) ---
+
+/**
+ * Normaliza e ordena as datas importantes do semestre da data mais proxima para a mais distante.
+ */
+export function ordenarDatasImportantes(datas) {
+  return (Array.isArray(datas) ? datas : [])
+    .filter(
+      (item) =>
+        item &&
+        typeof item.titulo === "string" &&
+        item.titulo.trim().length > 0 &&
+        typeof item.data === "string" &&
+        item.data.trim().length > 0
+    )
+    .map((item) => ({
+      id: item.id || gerarId(),
+      titulo: item.titulo.trim(),
+      data: item.data.trim()
+    }))
+    .sort((a, b) => {
+      const cmpData = a.data.localeCompare(b.data);
+      if (cmpData !== 0) return cmpData;
+      return a.titulo.localeCompare(b.titulo, "pt-BR", { sensitivity: "base" });
+    });
+}
+
+/**
+ * Calcula o contador de dias e o estado visual de uma Data Importante (calculo local).
+ * - Hoje: "Hoje!" (destaque)
+ * - Futuro: "Amanhã" ou "Faltam X dias" (destaque suave quando <= 7 dias)
+ * - Passado: "Há 1 dia" / "Há X dias" (tom discreto)
+ */
+export function calcularStatusDataImportante(dataISO, dataReferenciaISO = hojeISO()) {
+  const diffDias = diferencaDiasLocal(dataISO, dataReferenciaISO);
+
+  if (diffDias === 0) {
+    return { estado: "hoje", texto: "Hoje!", urgente: true, diffDias: 0 };
+  }
+
+  if (diffDias === 1) {
+    return { estado: "futuro", texto: "Amanhã", urgente: true, diffDias: 1 };
+  }
+
+  if (diffDias > 1) {
+    return {
+      estado: "futuro",
+      texto: `Faltam ${diffDias} dias`,
+      urgente: diffDias <= 7,
+      diffDias
+    };
+  }
+
+  const diasPassados = Math.abs(diffDias);
+  return {
+    estado: "passado",
+    texto: diasPassados === 1 ? "Há 1 dia" : `Há ${diasPassados} dias`,
+    urgente: false,
+    diffDias
+  };
 }
 
 /**

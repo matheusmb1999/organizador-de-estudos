@@ -25,6 +25,7 @@ import {
   alternarTema,
   aplicarTemasImportados,
   calcularProgressoItem,
+  calcularStatusInicioSemestre,
   editarModulo,
   editarTema,
   excluirModulo,
@@ -35,7 +36,8 @@ import {
   hojeISO,
   horasMinutosParaTotalMinutos,
   obterRotulosTipo,
-  ordenarAvaliacoes
+  ordenarAvaliacoes,
+  ordenarDatasImportantes
 } from "./logic.js";
 import { renderizarDashboard } from "./ui-dashboard.js";
 import { renderizarDetalhe } from "./ui-detail.js";
@@ -45,7 +47,8 @@ import {
   abrirModalConfirmarRestauracao,
   abrirModalCronograma,
   abrirModalCurso,
-  abrirModalEditarDataFim,
+  abrirModalDataImportante,
+  abrirModalEditarDatasSemestre,
   abrirModalFinalizarCurso,
   abrirModalHistoricoSemestres,
   abrirModalImportarPlanoIA,
@@ -212,6 +215,7 @@ const state = {
   scheduleExpandedFaculdade: false,
   scheduleExpandedCursos: false,
   examsExpandedFaculdade: false,
+  importantDatesExpandedFaculdade: false,
   timerDraftMode: "livre",
   timerDraftPreset: "25_5",
   statsPeriodMode: "semanal",
@@ -409,16 +413,70 @@ async function handleCriarSemestre({ nome, dataInicio, dataFim }) {
   exibirBanner("success", `Semestre "${novoSemestre.nome}" criado e definido como ativo.`);
 }
 
-async function handleEditarDataFimSemestre(novaDataFim) {
+async function handleEditarDatasSemestre({ dataInicio, dataFim }) {
   const uid = state.user.uid;
   const ativo = obterSemestreAtivo();
   if (!ativo) return;
 
-  await atualizarSemestre(uid, ativo.id, { dataFim: novaDataFim });
-  ativo.dataFim = novaDataFim;
+  const atualizacao = {
+    dataInicio: dataInicio || "",
+    dataFim: dataFim || ""
+  };
+  await atualizarSemestre(uid, ativo.id, atualizacao);
+  ativo.dataInicio = atualizacao.dataInicio;
+  ativo.dataFim = atualizacao.dataFim;
 
   renderizar();
-  exibirBanner("success", "Data final do semestre atualizada.");
+  exibirBanner("success", "Datas do semestre atualizadas.");
+}
+
+async function handleSalvarDataImportante(dateId, { titulo, data }) {
+  const uid = state.user.uid;
+  const ativo = obterSemestreAtivo();
+  if (!ativo) return;
+
+  const atuais = ordenarDatasImportantes(ativo.datasImportantes);
+  let atualizadas;
+  if (dateId) {
+    atualizadas = atuais.map((item) =>
+      item.id === dateId ? { ...item, titulo, data } : item
+    );
+  } else {
+    atualizadas = [...atuais, { id: gerarId(), titulo, data }];
+  }
+  const ordenadas = ordenarDatasImportantes(atualizadas);
+
+  await atualizarSemestre(uid, ativo.id, { datasImportantes: ordenadas });
+  ativo.datasImportantes = ordenadas;
+
+  renderizar();
+  exibirBanner(
+    "success",
+    dateId ? "Data importante atualizada." : "Data importante adicionada."
+  );
+}
+
+async function handleExcluirDataImportante(dateId) {
+  const uid = state.user.uid;
+  const ativo = obterSemestreAtivo();
+  if (!ativo) return;
+
+  const alvo = ordenarDatasImportantes(ativo.datasImportantes).find((d) => d.id === dateId);
+  if (!alvo) return;
+
+  if (!window.confirm(`Excluir a data importante "${alvo.titulo}"?`)) return;
+
+  try {
+    const restantes = ordenarDatasImportantes(ativo.datasImportantes).filter(
+      (d) => d.id !== dateId
+    );
+    await atualizarSemestre(uid, ativo.id, { datasImportantes: restantes });
+    ativo.datasImportantes = restantes;
+    renderizar();
+    exibirBanner("info", `Data importante "${alvo.titulo}" excluída.`);
+  } catch (erro) {
+    exibirBanner("error", traduzirErroFirestore(erro));
+  }
 }
 
 async function handleArquivarSemestreAtual() {
@@ -1043,14 +1101,41 @@ appView.addEventListener("click", async (event) => {
       break;
     }
 
-    case "open-edit-semester-end": {
+    case "open-edit-semester-dates": {
       const ativo = obterSemestreAtivo();
       if (ativo) {
-        abrirModalEditarDataFim({
+        abrirModalEditarDatasSemestre({
           semester: ativo,
-          onSubmit: handleEditarDataFimSemestre
+          onSubmit: handleEditarDatasSemestre
         });
       }
+      break;
+    }
+
+    case "open-add-important-date": {
+      const ativo = obterSemestreAtivo();
+      if (!ativo) break;
+      abrirModalDataImportante({
+        onSubmit: (dados) => handleSalvarDataImportante(null, dados)
+      });
+      break;
+    }
+
+    case "open-edit-important-date": {
+      const ativo = obterSemestreAtivo();
+      if (!ativo) break;
+      const dateId = actionEl.dataset.dateId;
+      const alvo = ordenarDatasImportantes(ativo.datasImportantes).find((d) => d.id === dateId);
+      if (!alvo) break;
+      abrirModalDataImportante({
+        dataImportante: alvo,
+        onSubmit: (dados) => handleSalvarDataImportante(alvo.id, dados)
+      });
+      break;
+    }
+
+    case "delete-important-date": {
+      await handleExcluirDataImportante(actionEl.dataset.dateId);
       break;
     }
 
@@ -1242,6 +1327,8 @@ appView.addEventListener("click", async (event) => {
       const avaliacoesFuturas = ordenarAvaliacoes(item.avaliacoes).filter(
         (av) => av.data >= hoje
       );
+      const semestreDisciplina = state.semesters.find((s) => s.id === item.semesterId) || null;
+      const statusInicioSemestre = calcularStatusInicioSemestre(semestreDisciplina?.dataInicio);
 
       abrirModalSugerirCronogramaIA({
         item,
@@ -1256,7 +1343,13 @@ appView.addEventListener("click", async (event) => {
               dataAlvo,
               semanasEstimadas,
               avaliacoesFuturas,
-              diasPreferenciais
+              diasPreferenciais,
+              dataInicioSemestre: statusInicioSemestre.futuro
+                ? semestreDisciplina.dataInicio
+                : null,
+              diasParaInicioSemestre: statusInicioSemestre.futuro
+                ? statusInicioSemestre.diasRestantes
+                : 0
             });
           } catch (erro) {
             throw new Error(traduzirErroIA(erro, { manterTexto: false }));
@@ -1542,6 +1635,11 @@ appView.addEventListener(
 
     if (details.hasAttribute("data-exams-panel")) {
       state.examsExpandedFaculdade = details.open;
+      return;
+    }
+
+    if (details.hasAttribute("data-important-dates-panel")) {
+      state.importantDatesExpandedFaculdade = details.open;
       return;
     }
 

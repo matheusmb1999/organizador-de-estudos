@@ -123,6 +123,18 @@
   .detail-metrics {
     flex-direction: column;
     align-items: stretch;
+    gap: 0.85rem;
+  }
+
+  .detail-progress {
+    flex: 0 0 auto;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+  }
+
+  .detail-extras-grid {
+    grid-template-columns: 1fr;
   }
 
   .detail-hours-box,
@@ -283,6 +295,26 @@
 
   .exam-row {
     flex-wrap: wrap;
+  }
+
+  .important-date-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+
+  .important-date-row .row-actions {
+    justify-content: flex-end;
+  }
+
+  .timer-segmented {
+    width: 100%;
+  }
+
+  .timer-seg-btn {
+    flex: 1;
+    min-height: 36px;
+    text-align: center;
   }
 
   .stats-kpi-grid {

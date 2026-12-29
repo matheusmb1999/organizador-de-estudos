@@ -2,6 +2,8 @@
 import {
   calcularContadorSemestre,
   calcularProgressoItem,
+  calcularStatusDataImportante,
+  calcularStatusInicioSemestre,
   construirCronogramaSemanal,
   cronogramaEstaDefinido,
   cursoPertenceAoAno,
@@ -12,6 +14,7 @@ import {
   listarAnosDisponiveisCursos,
   listarProximasAvaliacoes,
   obterRotulosTipo,
+  ordenarDatasImportantes,
   ordenarItensEstudo,
   somarMinutosPorAnoCursos,
   somarMinutosPorItem,
@@ -173,6 +176,95 @@ function renderizarBlocoProximasAvaliacoes(disciplinasAtivas, aberto) {
 }
 
 /**
+ * Renderiza o bloco recolhivel "Datas Importantes" vinculado ao semestre ativo na aba Faculdade.
+ */
+function renderizarBlocoDatasImportantes(activeSemester, aberto) {
+  const datas = ordenarDatasImportantes(activeSemester?.datasImportantes);
+  const resumoTopo =
+    datas.length === 0
+      ? "Nenhuma data cadastrada"
+      : datas.length === 1
+        ? "1 data cadastrada"
+        : `${datas.length} datas cadastradas`;
+
+  const listaHtml =
+    datas.length > 0
+      ? `<ul class="important-dates-list">
+          ${datas
+            .map((item) => {
+              const status = calcularStatusDataImportante(item.data);
+              let classeBadge = "date-badge-future";
+              if (status.estado === "hoje") {
+                classeBadge = "date-badge-today";
+              } else if (status.estado === "passado") {
+                classeBadge = "date-badge-past";
+              } else if (status.urgente) {
+                classeBadge = "date-badge-soon";
+              }
+
+              return `
+                <li class="important-date-row ${status.estado === "passado" ? "important-date-past" : ""}">
+                  <div class="important-date-main">
+                    <span class="exam-date-pill">${escapeHtml(formatarDataBR(item.data))}</span>
+                    <span class="important-date-title">${escapeHtml(item.titulo)}</span>
+                    <span class="date-countdown-badge ${classeBadge}">
+                      ${escapeHtml(status.texto)}
+                    </span>
+                  </div>
+                  <div class="row-actions">
+                    <button
+                      type="button"
+                      class="btn-icon"
+                      data-action="open-edit-important-date"
+                      data-date-id="${escapeHtml(item.id)}"
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-icon btn-icon-danger"
+                      data-action="delete-important-date"
+                      data-date-id="${escapeHtml(item.id)}"
+                    >
+                      Excluir
+                    </button>
+                  </div>
+                </li>
+              `;
+            })
+            .join("")}
+        </ul>`
+      : `<p class="text-muted text-sm empty-inline">Nenhuma data importante cadastrada neste semestre ainda.</p>`;
+
+  return `
+    <details
+      class="card schedule-collapsible"
+      data-important-dates-panel
+      ${aberto ? "open" : ""}
+    >
+      <summary class="schedule-summary">
+        <div class="schedule-summary-title">
+          <span class="schedule-chevron" aria-hidden="true"></span>
+          <strong>Datas Importantes</strong>
+        </div>
+        <span class="text-muted text-sm">${escapeHtml(resumoTopo)}</span>
+      </summary>
+      <div class="schedule-collapsible-body">
+        <div class="important-dates-toolbar">
+          <span class="text-muted text-sm">
+            Prazos, feriados, entregas e marcos de ${escapeHtml(activeSemester.nome)}.
+          </span>
+          <button type="button" class="btn btn-secondary btn-sm" data-action="open-add-important-date">
+            + Nova Data
+          </button>
+        </div>
+        ${listaHtml}
+      </div>
+    </details>
+  `;
+}
+
+/**
  * Renderiza o bloco recolhivel "Cronograma da Semana" para a aba Faculdade ou Cursos.
  */
 function renderizarBlocoCronogramaSemanal(itens, aberto, tipo = "faculdade") {
@@ -298,7 +390,14 @@ function renderizarAbaFaculdade(state) {
   }
 
   const contador = calcularContadorSemestre(activeSemester.dataFim);
+  const statusInicio = calcularStatusInicioSemestre(activeSemester.dataInicio);
   const totalMinutosSemestre = somarMinutosPorSemestre(studyLogs, activeSemester.id);
+
+  const textoPeriodo = activeSemester.dataFim
+    ? `${formatarDataBR(activeSemester.dataInicio)} até ${formatarDataBR(activeSemester.dataFim)}`
+    : activeSemester.dataInicio
+      ? `Início em ${formatarDataBR(activeSemester.dataInicio)}`
+      : "Datas não definidas";
 
   const disciplinas = ordenarItensEstudo(
     studyItems.filter((item) => item.tipo === "faculdade" && item.semesterId === activeSemester.id)
@@ -326,8 +425,13 @@ function renderizarAbaFaculdade(state) {
           <div class="eyebrow-row">
             <span class="badge">Semestre Ativo</span>
             <span class="text-muted text-sm">
-              ${formatarDataBR(activeSemester.dataInicio)} até ${formatarDataBR(activeSemester.dataFim)}
+              ${escapeHtml(textoPeriodo)}
             </span>
+            ${
+              statusInicio.futuro
+                ? `<span class="badge-semester-future">${escapeHtml(statusInicio.texto)}</span>`
+                : ""
+            }
           </div>
           <div class="title-inline-row">
             <h1 class="page-title">${escapeHtml(activeSemester.nome)}</h1>
@@ -357,8 +461,8 @@ function renderizarAbaFaculdade(state) {
         <div class="stat-box ${contador.encerrado ? "stat-box-ended" : "stat-box-highlight"}">
           <span class="stat-label">Contador Regressivo</span>
           <strong class="stat-value">${escapeHtml(contador.texto)}</strong>
-          <button type="button" class="btn-link" data-action="open-edit-semester-end">
-            Editar data fim
+          <button type="button" class="btn-link" data-action="open-edit-semester-dates">
+            Editar datas do semestre
           </button>
         </div>
 
@@ -397,6 +501,8 @@ function renderizarAbaFaculdade(state) {
       ),
       Boolean(state.examsExpandedFaculdade)
     )}
+
+    ${renderizarBlocoDatasImportantes(activeSemester, Boolean(state.importantDatesExpandedFaculdade))}
 
     ${renderizarBlocoCronogramaSemanal(disciplinas, Boolean(state.scheduleExpandedFaculdade), "faculdade")}
 

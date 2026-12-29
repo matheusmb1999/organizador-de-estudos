@@ -68,12 +68,16 @@ export async function listarSemestres(uid) {
   return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
-export async function criarSemestre(uid, { nome, dataInicio, dataFim, status = "ativo" }) {
+export async function criarSemestre(
+  uid,
+  { nome, dataInicio = "", dataFim = "", status = "ativo", datasImportantes = [] }
+) {
   const payload = {
     nome: nome.trim(),
-    dataInicio,
-    dataFim,
+    dataInicio: dataInicio || "",
+    dataFim: dataFim || "",
     status,
+    datasImportantes: Array.isArray(datasImportantes) ? datasImportantes : [],
     criadoEm: serverTimestamp()
   };
   const docRef = await addDoc(semestersCol(uid), payload);
@@ -82,7 +86,8 @@ export async function criarSemestre(uid, { nome, dataInicio, dataFim, status = "
     nome: payload.nome,
     dataInicio: payload.dataInicio,
     dataFim: payload.dataFim,
-    status: payload.status
+    status: payload.status,
+    datasImportantes: payload.datasImportantes
   };
 }
 

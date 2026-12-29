@@ -225,11 +225,11 @@ function renderizarBlocoCronometro(item, state) {
           <div class="actions-inline timer-controls">
             ${
               isRodando
-                ? `<button type="button" class="btn btn-secondary btn-sm" data-action="timer-pause">
+                ? `<button type="button" class="btn btn-timer-pause btn-sm" data-action="timer-pause">
                      Pausar
                    </button>`
-                : `<button type="button" class="btn btn-primary btn-sm" data-action="timer-resume">
-                     Retomar
+                : `<button type="button" class="btn btn-timer-start btn-sm" data-action="timer-resume">
+                     &#9654; Retomar
                    </button>`
             }
             ${
@@ -265,10 +265,10 @@ function renderizarBlocoCronometro(item, state) {
         <div class="timer-setup-col">
           <span class="stat-label">Cronômetro de Estudos</span>
           <div class="timer-mode-row">
-            <div class="filter-group" role="group" aria-label="Modo do cronômetro">
+            <div class="timer-segmented" role="group" aria-label="Modo do cronômetro">
               <button
                 type="button"
-                class="filter-btn ${modoSelecionado === "livre" ? "active" : ""}"
+                class="timer-seg-btn ${modoSelecionado === "livre" ? "active" : ""}"
                 data-action="timer-select-mode"
                 data-mode="livre"
               >
@@ -276,7 +276,7 @@ function renderizarBlocoCronometro(item, state) {
               </button>
               <button
                 type="button"
-                class="filter-btn ${modoSelecionado === "pomodoro" ? "active" : ""}"
+                class="timer-seg-btn ${modoSelecionado === "pomodoro" ? "active" : ""}"
                 data-action="timer-select-mode"
                 data-mode="pomodoro"
               >
@@ -286,10 +286,10 @@ function renderizarBlocoCronometro(item, state) {
 
             ${
               modoSelecionado === "pomodoro"
-                ? `<div class="filter-group" role="group" aria-label="Ciclo Pomodoro">
+                ? `<div class="timer-segmented" role="group" aria-label="Ciclo Pomodoro">
                      <button
                        type="button"
-                       class="filter-btn ${presetSelecionado === "25_5" ? "active" : ""}"
+                       class="timer-seg-btn ${presetSelecionado === "25_5" ? "active" : ""}"
                        data-action="timer-select-preset"
                        data-preset="25_5"
                      >
@@ -297,7 +297,7 @@ function renderizarBlocoCronometro(item, state) {
                      </button>
                      <button
                        type="button"
-                       class="filter-btn ${presetSelecionado === "50_10" ? "active" : ""}"
+                       class="timer-seg-btn ${presetSelecionado === "50_10" ? "active" : ""}"
                        data-action="timer-select-preset"
                        data-preset="50_10"
                      >
@@ -313,11 +313,11 @@ function renderizarBlocoCronometro(item, state) {
           <strong class="timer-clock timer-clock-idle">${tempoInicial}</strong>
           <button
             type="button"
-            class="btn btn-primary btn-sm"
+            class="btn btn-timer-start btn-sm"
             data-action="timer-start"
             data-item-id="${escapeHtml(item.id)}"
           >
-            Iniciar
+            &#9654; Iniciar
           </button>
         </div>
       </div>
@@ -326,9 +326,10 @@ function renderizarBlocoCronometro(item, state) {
 }
 
 /**
- * Renderiza a secao de Avaliacoes (EXCLUSIVO de disciplinas da aba Faculdade).
+ * Renderiza o card compacto de Avaliacoes (EXCLUSIVO de disciplinas da Faculdade),
+ * posicionado lado a lado com o Notebook Gemini no grid de 2 colunas.
  */
-function renderizarSecaoAvaliacoes(item) {
+function renderizarCardAvaliacoesDisciplina(item) {
   if (item.tipo !== "faculdade") return "";
 
   const avaliacoes = ordenarAvaliacoes(item.avaliacoes);
@@ -339,7 +340,7 @@ function renderizarSecaoAvaliacoes(item) {
           ${avaliacoes
             .map(
               (av) => `
-                <li class="exam-row">
+                <li class="exam-row exam-row-compact">
                   <div class="exam-info">
                     <span class="exam-date-pill">${escapeHtml(formatarDataDiaMes(av.data))}</span>
                     <span class="exam-type-badge exam-type-${escapeHtml(av.tipo.toLowerCase())}">
@@ -371,17 +372,12 @@ function renderizarSecaoAvaliacoes(item) {
             )
             .join("")}
         </ul>`
-      : `<p class="text-muted text-sm empty-inline">Nenhuma avaliação cadastrada nesta disciplina.</p>`;
+      : `<p class="text-muted text-sm empty-inline">Nenhuma avaliação cadastrada.</p>`;
 
   return `
-    <section class="card detail-section">
-      <div class="section-header-row">
-        <div>
-          <h2 class="section-title">Avaliações (${avaliacoes.length})</h2>
-          <p class="text-muted text-sm">
-            Cadastre datas de AV, AVS e Simulados para acompanhar no painel da Faculdade.
-          </p>
-        </div>
+    <div class="detail-extra-box">
+      <div class="detail-extra-header">
+        <span class="stat-label">Avaliações (${avaliacoes.length})</span>
         <button
           type="button"
           class="btn btn-secondary btn-sm"
@@ -392,7 +388,7 @@ function renderizarSecaoAvaliacoes(item) {
         </button>
       </div>
       ${listaHtml}
-    </section>
+    </div>
   `;
 }
 
@@ -723,7 +719,7 @@ export function renderizarDetalhe(container, state) {
                    </div>
                  </div>
                </div>`
-            : ""
+            : renderizarCardAvaliacoesDisciplina(item)
         }
       </div>
     </section>
@@ -763,8 +759,6 @@ export function renderizarDetalhe(container, state) {
 
       ${temasHtml}
     </section>
-
-    ${renderizarSecaoAvaliacoes(item)}
 
     <section class="card detail-section">
       <div class="section-header-row">

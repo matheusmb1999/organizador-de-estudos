@@ -1,6 +1,7 @@
 // Modais do sistema: Horas, Semestres, Historico/Backup, Cronograma, Finalizar Curso e IA
 import {
   DIAS_SEMANA,
+  diferencaDiasLocal,
   escapeHtml,
   formatarDataBR,
   formatarMinutos,
@@ -209,7 +210,7 @@ export function abrirModalRegistrarHoras({
 }
 
 /**
- * Modal — Criar Novo Semestre (com opcao de definir como ativo).
+ * Modal — Criar Novo Semestre (com data de inicio obrigatoria e data de termino opcional).
  */
 export function abrirModalNovoSemestre({ temSemestreAtivo, onSubmit }) {
   const hoje = hojeISO();
@@ -220,7 +221,7 @@ export function abrirModalNovoSemestre({ temSemestreAtivo, onSubmit }) {
       <form id="form-new-semester" class="modal-form">
         <div class="form-field">
           <label for="sem-nome">Nome do Semestre</label>
-          <input id="sem-nome" name="nome" type="text" class="input-text" placeholder="Ex.: 2026.2" required>
+          <input id="sem-nome" name="nome" type="text" class="input-text" placeholder="Ex.: 2027.1" required>
         </div>
 
         <div class="form-row-2">
@@ -229,8 +230,8 @@ export function abrirModalNovoSemestre({ temSemestreAtivo, onSubmit }) {
             <input id="sem-inicio" name="dataInicio" type="date" class="input-text" value="${hoje}" required>
           </div>
           <div class="form-field">
-            <label for="sem-fim">Data de Fim</label>
-            <input id="sem-fim" name="dataFim" type="date" class="input-text" value="${hoje}" required>
+            <label for="sem-fim">Data de Término (opcional)</label>
+            <input id="sem-fim" name="dataFim" type="date" class="input-text" value="">
           </div>
         </div>
 
@@ -264,7 +265,7 @@ export function abrirModalNovoSemestre({ temSemestreAtivo, onSubmit }) {
 
     const nome = document.getElementById("sem-nome").value.trim();
     const dataInicio = document.getElementById("sem-inicio").value;
-    const dataFim = document.getElementById("sem-fim").value;
+    const dataFim = document.getElementById("sem-fim").value || "";
 
     if (!nome) {
       erroEl.textContent = "Informe o nome do semestre.";
@@ -272,8 +273,14 @@ export function abrirModalNovoSemestre({ temSemestreAtivo, onSubmit }) {
       return;
     }
 
-    if (dataFim < dataInicio) {
-      erroEl.textContent = "A data de fim não pode ser anterior à data de início.";
+    if (!dataInicio) {
+      erroEl.textContent = "Informe a data de início do semestre.";
+      erroEl.hidden = false;
+      return;
+    }
+
+    if (dataFim && dataFim < dataInicio) {
+      erroEl.textContent = "A data de término não pode ser anterior à data de início.";
       erroEl.hidden = false;
       return;
     }
@@ -291,42 +298,54 @@ export function abrirModalNovoSemestre({ temSemestreAtivo, onSubmit }) {
 }
 
 /**
- * Modal — Editar dataFim do semestre ativo (atualiza contador regressivo na hora).
+ * Modal — Editar Data de Inicio e Data de Termino (opcional) do semestre ativo.
  */
-export function abrirModalEditarDataFim({ semester, onSubmit }) {
+export function abrirModalEditarDatasSemestre({ semester, onSubmit }) {
   abrirModal(
-    `Editar Data Fim — ${semester.nome}`,
+    `Editar Datas — ${semester.nome}`,
     `
-      <form id="form-edit-end-date" class="modal-form">
+      <form id="form-edit-semester-dates" class="modal-form">
         <p class="text-muted text-sm">
-          Caso o calendário da faculdade seja prorrogado, altere a data final abaixo. O contador regressivo será atualizado automaticamente.
+          Atualize a data de início ou a data de término do semestre. Se a data de início estiver no futuro, o cabeçalho exibirá quantos dias faltam para começar.
         </p>
 
-        <div class="form-field">
-          <label for="edit-data-fim">Nova Data de Fim</label>
-          <input
-            id="edit-data-fim"
-            name="dataFim"
-            type="date"
-            class="input-text"
-            value="${escapeHtml(semester.dataFim || hojeISO())}"
-            required
-          >
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="edit-data-inicio">Data de Início</label>
+            <input
+              id="edit-data-inicio"
+              name="dataInicio"
+              type="date"
+              class="input-text"
+              value="${escapeHtml(semester.dataInicio || hojeISO())}"
+              required
+            >
+          </div>
+          <div class="form-field">
+            <label for="edit-data-fim">Data de Término (opcional)</label>
+            <input
+              id="edit-data-fim"
+              name="dataFim"
+              type="date"
+              class="input-text"
+              value="${escapeHtml(semester.dataFim || "")}"
+            >
+          </div>
         </div>
 
         <div id="modal-form-error" class="alert alert-error" hidden></div>
 
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
-          <button type="submit" id="btn-save-end-date" class="btn btn-primary">Salvar Data</button>
+          <button type="submit" id="btn-save-semester-dates" class="btn btn-primary">Salvar Datas</button>
         </div>
       </form>
     `
   );
 
-  const form = document.getElementById("form-edit-end-date");
+  const form = document.getElementById("form-edit-semester-dates");
   const erroEl = document.getElementById("modal-form-error");
-  const btnSubmit = document.getElementById("btn-save-end-date");
+  const btnSubmit = document.getElementById("btn-save-semester-dates");
 
   form.querySelector("[data-close-modal]").addEventListener("click", fecharModal);
 
@@ -334,19 +353,27 @@ export function abrirModalEditarDataFim({ semester, onSubmit }) {
     event.preventDefault();
     erroEl.hidden = true;
 
-    const dataFim = document.getElementById("edit-data-fim").value;
-    if (!dataFim) {
-      erroEl.textContent = "Selecione uma data válida.";
+    const dataInicio = document.getElementById("edit-data-inicio").value;
+    const dataFim = document.getElementById("edit-data-fim").value || "";
+
+    if (!dataInicio) {
+      erroEl.textContent = "Informe uma data de início válida.";
+      erroEl.hidden = false;
+      return;
+    }
+
+    if (dataFim && dataFim < dataInicio) {
+      erroEl.textContent = "A data de término não pode ser anterior à data de início.";
       erroEl.hidden = false;
       return;
     }
 
     btnSubmit.disabled = true;
     try {
-      await onSubmit(dataFim);
+      await onSubmit({ dataInicio, dataFim });
       fecharModal();
     } catch (erro) {
-      erroEl.textContent = erro.message || "Não foi possível atualizar a data.";
+      erroEl.textContent = erro.message || "Não foi possível atualizar as datas.";
       erroEl.hidden = false;
       btnSubmit.disabled = false;
     }
@@ -1692,24 +1719,107 @@ export function abrirModalAvaliacao({ item, avaliacao = null, onSubmit }) {
 }
 
 /**
- * Soma N dias inteiros a uma data ISO ("AAAA-MM-DD") usando aritmetica UTC exata.
+ * Soma N dias inteiros a uma data ISO ("AAAA-MM-DD") usando calendario local (evita erro UTC-3).
  */
 function adicionarDiasISO(dataISO, dias) {
   const [ano, mes, dia] = String(dataISO).split("-").map(Number);
-  const ms = Date.UTC(ano, mes - 1, dia) + dias * 24 * 60 * 60 * 1000;
-  const d = new Date(ms);
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(
-    d.getUTCDate()
+  const d = new Date(ano, mes - 1, dia + dias);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate()
   ).padStart(2, "0")}`;
 }
 
 /**
- * Calcula a diferenca em dias inteiros entre duas datas ISO (destino - origem).
+ * Calcula a diferenca em dias inteiros entre duas datas ISO no calendario local (destino - origem).
  */
 function diferencaDiasISO(dataDestinoISO, dataOrigemISO) {
-  const [a1, m1, d1] = String(dataDestinoISO).split("-").map(Number);
-  const [a2, m2, d2] = String(dataOrigemISO).split("-").map(Number);
-  return Math.round((Date.UTC(a1, m1 - 1, d1) - Date.UTC(a2, m2 - 1, d2)) / (24 * 60 * 60 * 1000));
+  return diferencaDiasLocal(dataDestinoISO, dataOrigemISO);
+}
+
+/**
+ * Modal — Cadastrar ou Editar Data Importante vinculada ao semestre ativo (aba Faculdade).
+ */
+export function abrirModalDataImportante({ dataImportante = null, onSubmit }) {
+  const editando = Boolean(dataImportante);
+  const tituloAtual = dataImportante?.titulo || "";
+  const dataAtual = dataImportante?.data || hojeISO();
+
+  abrirModal(
+    editando ? "Editar Data Importante" : "Nova Data Importante",
+    `
+      <form id="form-important-date" class="modal-form">
+        <div class="form-field">
+          <label for="important-date-title">Título</label>
+          <input
+            id="important-date-title"
+            name="titulo"
+            type="text"
+            class="input-text"
+            value="${escapeHtml(tituloAtual)}"
+            placeholder="Ex.: Início das aulas, Entrega de trabalho, Prazo de trancamento"
+            required
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="important-date-value">Data</label>
+          <input
+            id="important-date-value"
+            name="data"
+            type="date"
+            class="input-text"
+            value="${escapeHtml(dataAtual)}"
+            required
+          >
+        </div>
+
+        <div id="modal-form-error" class="alert alert-error" hidden></div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" id="btn-submit-important-date" class="btn btn-primary">
+            ${editando ? "Salvar Alterações" : "Adicionar Data"}
+          </button>
+        </div>
+      </form>
+    `
+  );
+
+  const form = document.getElementById("form-important-date");
+  const erroEl = document.getElementById("modal-form-error");
+  const btnSubmit = document.getElementById("btn-submit-important-date");
+
+  form.querySelector("[data-close-modal]").addEventListener("click", fecharModal);
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    erroEl.hidden = true;
+
+    const titulo = document.getElementById("important-date-title").value.trim();
+    const data = document.getElementById("important-date-value").value;
+
+    if (!titulo) {
+      erroEl.textContent = "Informe um título para a data importante.";
+      erroEl.hidden = false;
+      return;
+    }
+
+    if (!data) {
+      erroEl.textContent = "Selecione uma data válida.";
+      erroEl.hidden = false;
+      return;
+    }
+
+    btnSubmit.disabled = true;
+    try {
+      await onSubmit({ titulo, data });
+      fecharModal();
+    } catch (erro) {
+      erroEl.textContent = erro.message || "Não foi possível salvar a data importante.";
+      erroEl.hidden = false;
+      btnSubmit.disabled = false;
+    }
+  });
 }
 
 /**

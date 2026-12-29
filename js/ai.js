@@ -7,6 +7,7 @@ import {
 import { ai } from "./firebase-config.js";
 import {
   DIAS_SEMANA,
+  formatarDataBR,
   formatarDataDiaMes,
   formatarMinutos,
   gerarId,
@@ -172,7 +173,9 @@ export async function sugerirCronogramaComIA({
   dataAlvo,
   semanasEstimadas,
   avaliacoesFuturas = [],
-  diasPreferenciais = []
+  diasPreferenciais = [],
+  dataInicioSemestre = null,
+  diasParaInicioSemestre = 0
 }) {
   const dias = Math.max(1, Math.round(Number(diasCorridos) || 0));
   if (!dataAlvo) {
@@ -218,10 +221,18 @@ export async function sugerirCronogramaComIA({
     "- Retorne exclusivamente o JSON válido conforme o schema."
   ].join("\n");
 
+  const linhasInicioSemestre =
+    dataInicioSemestre && diasParaInicioSemestre > 0
+      ? [
+          `Início das aulas do semestre: ${formatarDataBR(dataInicioSemestre)} (${dataInicioSemestre}, daqui a ${diasParaInicioSemestre} ${diasParaInicioSemestre === 1 ? "dia" : "dias"}). Considere essa data de início ao planejar o ritmo e o alerta de prazo.`
+        ]
+      : [];
+
   const promptUsuario = [
     `Data de hoje: ${hojeISO()}`,
     `Disciplina: ${titulo}`,
     `Situação do conteúdo: ${situacaoModulos}`,
+    ...linhasInicioSemestre,
     `Prazo desejado: ${dias} dias corridos (cerca de ${semanasEstimadas} semana(s)), até ${formatarDataDiaMes(dataAlvo)} (${dataAlvo})`,
     `Dias disponíveis na semana: ${textoPreferenciais}`,
     "Avaliações futuras cadastradas:",
