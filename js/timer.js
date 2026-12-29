@@ -131,9 +131,15 @@ function carregarDoLocalStorage() {
     if (!parsed || typeof parsed.itemId !== "string" || !parsed.modo) {
       return null;
     }
+    const tipoValido =
+      parsed.tipo === "curso"
+        ? "curso"
+        : parsed.tipo === "idioma"
+          ? "idioma"
+          : "faculdade";
     return {
       itemId: parsed.itemId,
-      tipo: parsed.tipo === "curso" ? "curso" : "faculdade",
+      tipo: tipoValido,
       nomeItem: String(parsed.nomeItem || "Estudo"),
       modo: parsed.modo === "pomodoro" ? "pomodoro" : "livre",
       presetPomodoro: parsed.presetPomodoro === "50_10" ? "50_10" : "25_5",

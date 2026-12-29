@@ -6,12 +6,15 @@ import {
   traduzirErroAuth
 } from "./auth.js";
 import {
+  atualizarIdioma,
   atualizarItemEstudo,
   atualizarSemestre,
   carregarDadosUsuario,
+  criarIdioma,
   criarItemEstudo,
   criarLogEstudo,
   criarSemestre,
+  excluirIdioma,
   excluirItemEstudo,
   excluirLogEstudo,
   excluirSemestre,
@@ -19,16 +22,25 @@ import {
   traduzirErroFirestore
 } from "./db.js";
 import {
+  adicionarMetaNivel,
   adicionarModulo,
+  adicionarNivelIdioma,
   adicionarTema,
+  alternarMetaNivel,
   alternarModulo,
+  alternarNivelIdioma,
   alternarTema,
   aplicarTemasImportados,
   calcularProgressoItem,
   calcularStatusInicioSemestre,
+  criarNiveisOpenEnglish,
+  editarMetaNivel,
   editarModulo,
+  editarNivelIdioma,
   editarTema,
+  excluirMetaNivel,
   excluirModulo,
+  excluirNivelIdioma,
   excluirTema,
   finalizarItemEmCascata,
   formatarMinutos,
@@ -37,32 +49,29 @@ import {
   horasMinutosParaTotalMinutos,
   obterRotulosTipo,
   ordenarAvaliacoes,
-  ordenarDatasImportantes
+  ordenarDatasImportantes,
+  ordenarNiveisIdioma
 } from "./logic.js";
 import { renderizarDashboard } from "./ui-dashboard.js";
-import { renderizarDetalhe } from "./ui-detail.js";
+import { renderizarDetalhe, renderizarDetalheIdioma } from "./ui-detail.js";
 import {
   abrirModalAvaliacao,
   abrirModalConfirmarExclusaoSemestre,
-  abrirModalConfirmarRestauracao,
   abrirModalCronograma,
   abrirModalCurso,
   abrirModalDataImportante,
   abrirModalEditarDatasSemestre,
   abrirModalFinalizarCurso,
   abrirModalHistoricoSemestres,
+  abrirModalIdioma,
   abrirModalImportarPlanoIA,
   abrirModalItem,
+  abrirModalNivelIdioma,
   abrirModalNotebook,
   abrirModalNovoSemestre,
   abrirModalRegistrarHoras,
   abrirModalSugerirCronogramaIA
 } from "./ui-modals.js";
-import {
-  exportarBackupUsuario,
-  lerEValidarArquivoBackup,
-  restaurarBackupUsuario
-} from "./backup.js";
 import {
   organizarPlanoComIA,
   sugerirCronogramaComIA,
@@ -202,16 +211,19 @@ const btnTimerGlobalOpen = document.getElementById("btn-timer-global-open");
 // --- Estado central da aplicacao ---
 const state = {
   user: null,
-  preferences: { activeSemesterId: null, ultimoBackupEm: null },
+  preferences: { activeSemesterId: null },
   semesters: [],
   studyItems: [],
   studyLogs: [],
+  languages: [],
   activeTab: "faculdade",
   currentView: "dashboard",
   selectedItemId: null,
+  selectedLanguageId: null,
   selectedCourseYear: "todos",
   courseStatusFilter: "todos",
   expandedThemeIds: new Set(),
+  expandedLevelIds: new Set(),
   scheduleExpandedFaculdade: false,
   scheduleExpandedCursos: false,
   examsExpandedFaculdade: false,
@@ -276,14 +288,20 @@ function preencherDadosUsuario(user) {
   }
 }
 
+function estaNaTelaDoItemTimer(resumo) {
+  if (!resumo) return false;
+  if (resumo.tipo === "idioma") {
+    return state.currentView === "language-detail" && state.selectedLanguageId === resumo.itemId;
+  }
+  return state.currentView === "detail" && state.selectedItemId === resumo.itemId;
+}
+
 function atualizarElementosCronometroNoDOM(resumo) {
   // Atualiza a barra global no topo (mostra apenas quando logado e fora da tela do item ativo)
   if (!timerGlobalBar) return;
 
-  const mostrarBarraGlobal =
-    Boolean(state.user) &&
-    Boolean(resumo) &&
-    !(state.currentView === "detail" && state.selectedItemId === resumo.itemId);
+  const naTelaDoItem = estaNaTelaDoItemTimer(resumo);
+  const mostrarBarraGlobal = Boolean(state.user) && Boolean(resumo) && !naTelaDoItem;
 
   timerGlobalBar.hidden = !mostrarBarraGlobal;
 
@@ -308,17 +326,17 @@ function atualizarElementosCronometroNoDOM(resumo) {
   if (!resumo) return;
 
   const displayEl = appView.querySelector("[data-timer-display]");
-  if (displayEl && state.currentView === "detail" && state.selectedItemId === resumo.itemId) {
+  if (displayEl && naTelaDoItem) {
     displayEl.textContent = resumo.tempoExibido;
   }
 
   const studiedEl = appView.querySelector("[data-timer-studied]");
-  if (studiedEl && state.currentView === "detail" && state.selectedItemId === resumo.itemId) {
+  if (studiedEl && naTelaDoItem) {
     studiedEl.textContent = `Estudo efetivo: ${formatarMinutos(resumo.minutosEfetivos)}`;
   }
 
   const otherDisplayEl = appView.querySelector("[data-timer-other-display]");
-  if (otherDisplayEl && state.currentView === "detail" && state.selectedItemId !== resumo.itemId) {
+  if (otherDisplayEl && !naTelaDoItem) {
     otherDisplayEl.textContent = resumo.tempoExibido;
   }
 }
@@ -329,12 +347,15 @@ function renderizar() {
   // Oculta o botao de registrar horas do topo na aba Estatisticas (somente leitura)
   if (btnGlobalLogHours) {
     btnGlobalLogHours.hidden =
-      state.currentView !== "detail" && state.activeTab === "estatisticas";
+      state.currentView === "dashboard" && state.activeTab === "estatisticas";
   }
 
   if (state.currentView === "detail" && state.selectedItemId) {
     destruirGraficosStats();
     renderizarDetalhe(appView, state);
+  } else if (state.currentView === "language-detail" && state.selectedLanguageId) {
+    destruirGraficosStats();
+    renderizarDetalheIdioma(appView, state);
   } else {
     state.currentView = "dashboard";
     if (state.activeTab === "estatisticas") {
@@ -355,6 +376,10 @@ function obterItemSelecionado() {
   return state.studyItems.find((i) => i.id === state.selectedItemId) || null;
 }
 
+function obterIdiomaSelecionado() {
+  return state.languages.find((l) => l.id === state.selectedLanguageId) || null;
+}
+
 // --- Acoes de negocio com persistencia no Firestore ---
 
 async function carregarEstadoInicial(uid) {
@@ -371,6 +396,7 @@ async function carregarEstadoInicial(uid) {
     state.semesters = dados.semesters;
     state.studyItems = dados.studyItems;
     state.studyLogs = dados.studyLogs;
+    state.languages = dados.languages || [];
 
     // Se houver semestre marcado como ativo mas sem preferences.activeSemesterId, sincroniza
     if (!state.preferences.activeSemesterId) {
@@ -798,14 +824,26 @@ async function persistirAlteracaoTemas(item, resultado) {
 
 async function handleRegistrarHoras({ tipo, itemId, data, horas, minutos }) {
   const uid = state.user.uid;
-  const item = state.studyItems.find((i) => i.id === itemId);
-  if (!item) {
-    throw new Error("Item de estudo nao encontrado.");
+  let nomeItem = "";
+  let semesterId = null;
+
+  if (tipo === "idioma") {
+    const idioma = state.languages.find((l) => l.id === itemId);
+    if (!idioma) {
+      throw new Error("Idioma não encontrado.");
+    }
+    nomeItem = idioma.nome;
+  } else {
+    const item = state.studyItems.find((i) => i.id === itemId);
+    if (!item) {
+      throw new Error("Item de estudo não encontrado.");
+    }
+    nomeItem = item.titulo;
+    semesterId = tipo === "faculdade" ? item.semesterId : null;
   }
 
   const duracaoMinutos = horasMinutosParaTotalMinutos(horas, minutos);
   const ano = Number(data.slice(0, 4));
-  const semesterId = tipo === "faculdade" ? item.semesterId : null;
 
   const novoLog = await criarLogEstudo(uid, {
     tipo,
@@ -818,11 +856,10 @@ async function handleRegistrarHoras({ tipo, itemId, data, horas, minutos }) {
 
   state.studyLogs.push(novoLog);
 
-  // Se registrou horas em curso de outro ano, mantem o ano visivel ou atualiza se for o mesmo
   renderizar();
   exibirBanner(
     "success",
-    `Bloco de ${horas}h ${minutos}m registrado em "${item.titulo}".`
+    `Bloco de ${horas}h ${minutos}m registrado em "${nomeItem}".`
   );
 }
 
@@ -932,12 +969,31 @@ async function handleFinalizarESalvarCronometro() {
     return;
   }
 
-  const item = state.studyItems.find((i) => i.id === resumo.itemId);
-  if (!item) {
-    limparTimer();
-    renderizar();
-    exibirBanner("error", "O item vinculado ao cronômetro não foi encontrado.");
-    return;
+  let nomeAlvo = "";
+  let tipoAlvo = resumo.tipo;
+  let semesterIdAlvo = null;
+
+  if (resumo.tipo === "idioma") {
+    const idioma = state.languages.find((l) => l.id === resumo.itemId);
+    if (!idioma) {
+      limparTimer();
+      renderizar();
+      exibirBanner("error", "O idioma vinculado ao cronômetro não foi encontrado.");
+      return;
+    }
+    nomeAlvo = idioma.nome;
+    tipoAlvo = "idioma";
+  } else {
+    const item = state.studyItems.find((i) => i.id === resumo.itemId);
+    if (!item) {
+      limparTimer();
+      renderizar();
+      exibirBanner("error", "O item vinculado ao cronômetro não foi encontrado.");
+      return;
+    }
+    nomeAlvo = item.titulo;
+    tipoAlvo = item.tipo;
+    semesterIdAlvo = item.tipo === "faculdade" ? item.semesterId : null;
   }
 
   try {
@@ -946,9 +1002,9 @@ async function handleFinalizarESalvarCronometro() {
     const duracaoMinutos = resumo.minutosEfetivos;
 
     const novoLog = await criarLogEstudo(state.user.uid, {
-      tipo: item.tipo,
-      itemId: item.id,
-      semesterId: item.tipo === "faculdade" ? item.semesterId : null,
+      tipo: tipoAlvo,
+      itemId: resumo.itemId,
+      semesterId: semesterIdAlvo,
       ano,
       data: dataHoje,
       duracaoMinutos
@@ -959,15 +1015,109 @@ async function handleFinalizarESalvarCronometro() {
     renderizar();
     exibirBanner(
       "success",
-      `Sessão de ${formatarMinutos(duracaoMinutos)} salva automaticamente em "${item.titulo}".`
+      `Sessão de ${formatarMinutos(duracaoMinutos)} salva automaticamente em "${nomeAlvo}".`
     );
   } catch (erro) {
     exibirBanner("error", traduzirErroFirestore(erro));
   }
 }
 
+// --- Handlers de Idiomas (users/{uid}/languages) ---
+
+async function handleCriarIdioma({ nome, plataforma, estrutura }) {
+  const uid = state.user.uid;
+  const niveis = estrutura === "open_english" ? criarNiveisOpenEnglish() : [];
+  const novoIdioma = await criarIdioma(uid, {
+    nome,
+    plataforma,
+    estrutura,
+    niveis
+  });
+  state.languages.push(novoIdioma);
+
+  renderizar();
+  exibirBanner("success", `Idioma "${novoIdioma.nome}" criado com sucesso.`);
+}
+
+async function handleEditarIdioma(languageId, { nome, plataforma }) {
+  const uid = state.user.uid;
+  const idioma = state.languages.find((l) => l.id === languageId);
+  if (!idioma) return;
+
+  const atualizacao = {
+    nome: nome.trim(),
+    plataforma: plataforma || null
+  };
+  await atualizarIdioma(uid, idioma.id, atualizacao);
+  Object.assign(idioma, atualizacao);
+  atualizarNomeItemTimer(idioma.id, idioma.nome);
+
+  renderizar();
+  exibirBanner("success", `Idioma "${idioma.nome}" atualizado.`);
+}
+
+async function handleExcluirIdioma(languageId) {
+  const uid = state.user.uid;
+  const idioma = state.languages.find((l) => l.id === languageId);
+  if (!idioma) return;
+
+  const confirmou = window.confirm(
+    `Excluir o idioma "${idioma.nome}" e todos os seus níveis e metas? Os registros de horas vinculados também serão removidos.`
+  );
+  if (!confirmou) return;
+
+  try {
+    await excluirIdioma(uid, idioma.id);
+    const logsVinculados = state.studyLogs.filter((l) => l.itemId === idioma.id);
+    await Promise.all(logsVinculados.map((l) => excluirLogEstudo(uid, l.id)));
+
+    state.languages = state.languages.filter((l) => l.id !== idioma.id);
+    state.studyLogs = state.studyLogs.filter((l) => l.itemId !== idioma.id);
+    state.selectedLanguageId = null;
+    state.currentView = "dashboard";
+
+    const timerAtual = obterResumoTimer();
+    if (timerAtual && timerAtual.itemId === idioma.id) {
+      limparTimer();
+    }
+
+    renderizar();
+    exibirBanner("info", `Idioma "${idioma.nome}" excluído.`);
+  } catch (erro) {
+    exibirBanner("error", traduzirErroFirestore(erro));
+  }
+}
+
+async function handleSalvarNotebookIdioma(languageId, notebookUrl) {
+  const uid = state.user.uid;
+  const idioma = state.languages.find((l) => l.id === languageId);
+  if (!idioma) return;
+
+  await atualizarIdioma(uid, idioma.id, { notebookUrl: notebookUrl || null });
+  idioma.notebookUrl = notebookUrl || null;
+  renderizar();
+  exibirBanner(
+    "success",
+    notebookUrl ? "Link do Notebook Gemini salvo." : "Link do Notebook Gemini removido."
+  );
+}
+
+async function persistirNiveisIdioma(idioma, novosNiveis) {
+  const uid = state.user.uid;
+  const ordenados = ordenarNiveisIdioma(novosNiveis);
+  await atualizarIdioma(uid, idioma.id, { niveis: ordenados });
+  idioma.niveis = ordenados;
+  renderizar();
+}
+
 function abrirFluxoRegistrarHoras(tipoPreferido, itemIdPreferido = null) {
-  const tipo = tipoPreferido || (state.activeTab === "cursos" ? "curso" : "faculdade");
+  const tipo =
+    tipoPreferido ||
+    (state.activeTab === "cursos"
+      ? "curso"
+      : state.activeTab === "idiomas"
+        ? "idioma"
+        : "faculdade");
   abrirModalRegistrarHoras({
     state,
     tipoInicial: tipo,
@@ -1005,6 +1155,11 @@ btnLogout.addEventListener("click", async () => {
 });
 
 btnGlobalLogHours.addEventListener("click", () => {
+  if (state.currentView === "language-detail") {
+    const idiomaAtual = obterIdiomaSelecionado();
+    abrirFluxoRegistrarHoras("idioma", idiomaAtual ? idiomaAtual.id : null);
+    return;
+  }
   const itemAtual = state.currentView === "detail" ? obterItemSelecionado() : null;
   abrirFluxoRegistrarHoras(
     itemAtual ? itemAtual.tipo : undefined,
@@ -1017,6 +1172,7 @@ tabButtons.forEach((btn) => {
     state.activeTab = btn.dataset.tab;
     state.currentView = "dashboard";
     state.selectedItemId = null;
+    state.selectedLanguageId = null;
     limparBanner();
     renderizar();
   });
@@ -1065,18 +1221,38 @@ appView.addEventListener("click", async (event) => {
   fecharMenuDetalhe();
 
   // Evita conflito ao clicar em checkbox/botoes dentro do <summary> do acordeao ou em acoes rapidas de cartoes
-  if (action === "edit-theme" || action === "delete-theme") {
+  if (
+    action === "edit-theme" ||
+    action === "delete-theme" ||
+    action === "open-edit-level" ||
+    action === "delete-level"
+  ) {
     event.preventDefault();
     event.stopPropagation();
-  } else if (action === "toggle-theme" || action === "toggle-item-status") {
+  } else if (
+    action === "toggle-theme" ||
+    action === "toggle-level" ||
+    action === "toggle-item-status"
+  ) {
     event.stopPropagation();
   }
 
   switch (action) {
     case "open-item": {
       state.selectedItemId = actionEl.dataset.itemId;
+      state.selectedLanguageId = null;
       state.currentView = "detail";
       state.expandedThemeIds = new Set();
+      renderizar();
+      break;
+    }
+
+    case "open-language": {
+      state.selectedLanguageId = actionEl.dataset.languageId;
+      state.selectedItemId = null;
+      state.activeTab = "idiomas";
+      state.currentView = "language-detail";
+      state.expandedLevelIds = new Set();
       renderizar();
       break;
     }
@@ -1084,6 +1260,7 @@ appView.addEventListener("click", async (event) => {
     case "back-to-dashboard": {
       state.currentView = "dashboard";
       state.selectedItemId = null;
+      state.selectedLanguageId = null;
       renderizar();
       break;
     }
@@ -1158,67 +1335,178 @@ appView.addEventListener("click", async (event) => {
     }
 
     case "open-history": {
-      const abrirHistorico = () => {
-        abrirModalHistoricoSemestres({
-          state,
-          onSelectItem: (itemId) => {
-            state.selectedItemId = itemId;
-            state.currentView = "detail";
-            state.expandedThemeIds = new Set();
-            renderizar();
-          },
-          onActivateSemester: handleAtivarSemestre,
-          onRenameSemester: (semesterId) => {
-            const sem = state.semesters.find((s) => s.id === semesterId);
-            if (!sem) return;
-            abrirModalItem({
-              tituloModal: "Renomear Semestre",
-              valorInicial: sem.nome,
-              placeholder: "Ex.: 2026.1",
-              labelBotao: "Salvar Nome",
-              onSubmit: async (novoNome) => {
-                await handleRenomearSemestre(sem.id, novoNome);
-              }
-            });
-          },
-          onDeleteSemester: (semesterId) => {
-            const sem = state.semesters.find((s) => s.id === semesterId);
-            if (!sem) return;
-            const qtdDisciplinas = state.studyItems.filter(
-              (item) => item.tipo === "faculdade" && item.semesterId === sem.id
-            ).length;
-            abrirModalConfirmarExclusaoSemestre({
-              semester: sem,
-              qtdDisciplinas,
-              onConfirm: () => handleExcluirSemestreDefinitivamente(sem.id)
-            });
-          },
-          onExportBackup: async () => {
-            const resultado = await exportarBackupUsuario(state.user.uid);
-            state.preferences.ultimoBackupEm = resultado.ultimoBackupEm;
-            renderizar();
-            return resultado;
-          },
-          onSelectBackupFile: async (arquivo) => {
-            const backupValidado = await lerEValidarArquivoBackup(arquivo);
-            abrirModalConfirmarRestauracao({
-              backupValidado,
-              onConfirm: async () => {
-                await restaurarBackupUsuario(state.user.uid, backupValidado);
-                state.selectedItemId = null;
-                state.currentView = "dashboard";
-                state.expandedThemeIds = new Set();
-                await carregarEstadoInicial(state.user.uid);
-                exibirBanner(
-                  "success",
-                  `Backup "${backupValidado.nomeArquivo}" restaurado com sucesso.`
-                );
-              }
-            });
+      abrirModalHistoricoSemestres({
+        state,
+        onSelectItem: (itemId) => {
+          state.selectedItemId = itemId;
+          state.currentView = "detail";
+          state.expandedThemeIds = new Set();
+          renderizar();
+        },
+        onActivateSemester: handleAtivarSemestre,
+        onRenameSemester: (semesterId) => {
+          const sem = state.semesters.find((s) => s.id === semesterId);
+          if (!sem) return;
+          abrirModalItem({
+            tituloModal: "Renomear Semestre",
+            valorInicial: sem.nome,
+            placeholder: "Ex.: 2026.1",
+            labelBotao: "Salvar Nome",
+            onSubmit: async (novoNome) => {
+              await handleRenomearSemestre(sem.id, novoNome);
+            }
+          });
+        },
+        onDeleteSemester: (semesterId) => {
+          const sem = state.semesters.find((s) => s.id === semesterId);
+          if (!sem) return;
+          const qtdDisciplinas = state.studyItems.filter(
+            (item) => item.tipo === "faculdade" && item.semesterId === sem.id
+          ).length;
+          abrirModalConfirmarExclusaoSemestre({
+            semester: sem,
+            qtdDisciplinas,
+            onConfirm: () => handleExcluirSemestreDefinitivamente(sem.id)
+          });
+        }
+      });
+      break;
+    }
+
+    case "open-new-language": {
+      abrirModalIdioma({
+        onSubmit: handleCriarIdioma
+      });
+      break;
+    }
+
+    case "edit-language": {
+      const idioma = state.languages.find((l) => l.id === actionEl.dataset.languageId);
+      if (!idioma) break;
+      abrirModalIdioma({
+        idioma,
+        onSubmit: (dados) => handleEditarIdioma(idioma.id, dados)
+      });
+      break;
+    }
+
+    case "delete-language": {
+      await handleExcluirIdioma(actionEl.dataset.languageId);
+      break;
+    }
+
+    case "edit-language-notebook": {
+      const idioma = state.languages.find((l) => l.id === actionEl.dataset.languageId);
+      if (!idioma) break;
+      abrirModalNotebook({
+        item: { titulo: idioma.nome, notebookUrl: idioma.notebookUrl },
+        onSubmit: (notebookUrl) => handleSalvarNotebookIdioma(idioma.id, notebookUrl)
+      });
+      break;
+    }
+
+    case "remove-language-notebook": {
+      const idioma = state.languages.find((l) => l.id === actionEl.dataset.languageId);
+      if (!idioma) break;
+      if (!window.confirm("Remover o link do Notebook Gemini deste idioma?")) break;
+      try {
+        await handleSalvarNotebookIdioma(idioma.id, null);
+      } catch (erro) {
+        exibirBanner("error", traduzirErroFirestore(erro));
+      }
+      break;
+    }
+
+    case "open-add-level": {
+      const idioma = obterIdiomaSelecionado();
+      if (!idioma) break;
+      abrirModalNivelIdioma({
+        onSubmit: async ({ titulo, tipoCertificado, dataConclusao, linkCertificado }) => {
+          let atualizados = adicionarNivelIdioma(idioma, { titulo, tipoCertificado });
+          const novoNivel = atualizados[atualizados.length - 1];
+          if (novoNivel && (dataConclusao || linkCertificado)) {
+            atualizados = editarNivelIdioma(
+              { ...idioma, niveis: atualizados },
+              novoNivel.id,
+              { dataConclusao, linkCertificado }
+            );
           }
-        });
-      };
-      abrirHistorico();
+          if (novoNivel) {
+            state.expandedLevelIds.add(novoNivel.id);
+          }
+          await persistirNiveisIdioma(idioma, atualizados);
+          exibirBanner("success", `Nível "${titulo}" adicionado.`);
+        }
+      });
+      break;
+    }
+
+    case "open-edit-level": {
+      const idioma = obterIdiomaSelecionado();
+      const levelId = actionEl.dataset.levelId;
+      const nivel = ordenarNiveisIdioma(idioma?.niveis).find((n) => n.id === levelId);
+      if (!idioma || !nivel) break;
+      abrirModalNivelIdioma({
+        nivel,
+        onSubmit: async (dados) => {
+          const atualizados = editarNivelIdioma(idioma, nivel.id, dados);
+          await persistirNiveisIdioma(idioma, atualizados);
+          exibirBanner("success", `Nível "${dados.titulo}" atualizado.`);
+        }
+      });
+      break;
+    }
+
+    case "delete-level": {
+      const idioma = obterIdiomaSelecionado();
+      const levelId = actionEl.dataset.levelId;
+      const nivel = ordenarNiveisIdioma(idioma?.niveis).find((n) => n.id === levelId);
+      if (!idioma || !nivel) break;
+      if (!window.confirm(`Excluir o nível "${nivel.titulo}" e todas as suas metas internas?`)) {
+        break;
+      }
+      try {
+        state.expandedLevelIds.delete(levelId);
+        const atualizados = excluirNivelIdioma(idioma, levelId);
+        await persistirNiveisIdioma(idioma, atualizados);
+        exibirBanner("info", `Nível "${nivel.titulo}" excluído.`);
+      } catch (erro) {
+        exibirBanner("error", traduzirErroFirestore(erro));
+      }
+      break;
+    }
+
+    case "edit-level-goal": {
+      const idioma = obterIdiomaSelecionado();
+      const { levelId, goalId } = actionEl.dataset;
+      const nivel = ordenarNiveisIdioma(idioma?.niveis).find((n) => n.id === levelId);
+      const meta = nivel?.metas.find((m) => m.id === goalId);
+      if (!idioma || !meta) break;
+      abrirModalItem({
+        tituloModal: "Editar Meta",
+        valorInicial: meta.titulo,
+        labelBotao: "Salvar",
+        onSubmit: async (novoTitulo) => {
+          const atualizados = editarMetaNivel(idioma, levelId, goalId, novoTitulo);
+          await persistirNiveisIdioma(idioma, atualizados);
+        }
+      });
+      break;
+    }
+
+    case "delete-level-goal": {
+      const idioma = obterIdiomaSelecionado();
+      const { levelId, goalId } = actionEl.dataset;
+      const nivel = ordenarNiveisIdioma(idioma?.niveis).find((n) => n.id === levelId);
+      const meta = nivel?.metas.find((m) => m.id === goalId);
+      if (!idioma || !meta) break;
+      if (!window.confirm(`Excluir a meta "${meta.titulo}"?`)) break;
+      try {
+        const atualizados = excluirMetaNivel(idioma, levelId, goalId);
+        await persistirNiveisIdioma(idioma, atualizados);
+      } catch (erro) {
+        exibirBanner("error", traduzirErroFirestore(erro));
+      }
       break;
     }
 
@@ -1406,13 +1694,28 @@ appView.addEventListener("click", async (event) => {
     }
 
     case "timer-start": {
-      const item = state.studyItems.find((i) => i.id === actionEl.dataset.itemId);
-      if (!item) break;
+      const tipoTimer = actionEl.dataset.tipo;
+      let alvoId = actionEl.dataset.itemId;
+      let nomeAlvo = "";
+      let tipoFinal = "faculdade";
+
+      if (tipoTimer === "idioma") {
+        const idioma = state.languages.find((l) => l.id === alvoId);
+        if (!idioma) break;
+        nomeAlvo = idioma.nome;
+        tipoFinal = "idioma";
+      } else {
+        const item = state.studyItems.find((i) => i.id === alvoId);
+        if (!item) break;
+        nomeAlvo = item.titulo;
+        tipoFinal = item.tipo;
+      }
+
       try {
         iniciarTimer({
-          itemId: item.id,
-          tipo: item.tipo,
-          nomeItem: item.titulo,
+          itemId: alvoId,
+          tipo: tipoFinal,
+          nomeItem: nomeAlvo,
           modo: state.timerDraftMode,
           presetPomodoro: state.timerDraftPreset
         });
@@ -1562,10 +1865,10 @@ appView.addEventListener("click", async (event) => {
   }
 });
 
-// Suporte a teclado (Enter / Espaco) para abrir cartoes de disciplina/curso
+// Suporte a teclado (Enter / Espaco) para abrir cartoes de disciplina/curso/idioma
 appView.addEventListener("keydown", (event) => {
   if (event.key !== "Enter" && event.key !== " ") return;
-  const card = event.target.closest('[data-action="open-item"]');
+  const card = event.target.closest('[data-action="open-item"], [data-action="open-language"]');
   if (!card) return;
   event.preventDefault();
   card.click();
@@ -1623,6 +1926,35 @@ appView.addEventListener("change", async (event) => {
       exibirBanner("error", traduzirErroFirestore(erro));
       renderizar();
     }
+    return;
+  }
+
+  if (action === "toggle-level") {
+    const idioma = obterIdiomaSelecionado();
+    if (!idioma) return;
+    const { levelId } = target.dataset;
+    try {
+      const atualizados = alternarNivelIdioma(idioma, levelId, target.checked);
+      await persistirNiveisIdioma(idioma, atualizados);
+    } catch (erro) {
+      exibirBanner("error", traduzirErroFirestore(erro));
+      renderizar();
+    }
+    return;
+  }
+
+  if (action === "toggle-level-goal") {
+    const idioma = obterIdiomaSelecionado();
+    if (!idioma) return;
+    const { levelId, goalId } = target.dataset;
+    state.expandedLevelIds.add(levelId);
+    try {
+      const atualizados = alternarMetaNivel(idioma, levelId, goalId, target.checked);
+      await persistirNiveisIdioma(idioma, atualizados);
+    } catch (erro) {
+      exibirBanner("error", traduzirErroFirestore(erro));
+      renderizar();
+    }
   }
 });
 
@@ -1653,6 +1985,16 @@ appView.addEventListener(
       return;
     }
 
+    const levelId = details.dataset.levelId;
+    if (levelId) {
+      if (details.open) {
+        state.expandedLevelIds.add(levelId);
+      } else {
+        state.expandedLevelIds.delete(levelId);
+      }
+      return;
+    }
+
     const temaId = details.dataset.temaId;
     if (!temaId) return;
 
@@ -1665,19 +2007,33 @@ appView.addEventListener(
   true
 );
 
-// Formularios inline da Tela de Detalhe (adicionar tema e adicionar modulo)
+// Formularios inline da Tela de Detalhe (adicionar tema, modulo ou meta de nivel de idioma)
 appView.addEventListener("submit", async (event) => {
   const form = event.target.closest("form[data-action]");
   if (!form) return;
   event.preventDefault();
 
-  const item = obterItemSelecionado();
-  if (!item) return;
-
   const action = form.dataset.action;
   const input = form.querySelector('input[name="titulo"]');
   const titulo = input?.value.trim();
   if (!titulo) return;
+
+  if (action === "add-level-goal") {
+    const idioma = obterIdiomaSelecionado();
+    if (!idioma) return;
+    const levelId = form.dataset.levelId;
+    state.expandedLevelIds.add(levelId);
+    try {
+      const atualizados = adicionarMetaNivel(idioma, levelId, titulo);
+      await persistirNiveisIdioma(idioma, atualizados);
+    } catch (erro) {
+      exibirBanner("error", traduzirErroFirestore(erro));
+    }
+    return;
+  }
+
+  const item = obterItemSelecionado();
+  if (!item) return;
 
   try {
     if (action === "add-theme") {
@@ -1703,9 +2059,17 @@ if (btnTimerGlobalOpen) {
   btnTimerGlobalOpen.addEventListener("click", () => {
     const resumo = obterResumoTimer();
     if (!resumo) return;
-    state.activeTab = resumo.tipo === "curso" ? "cursos" : "faculdade";
-    state.selectedItemId = resumo.itemId;
-    state.currentView = "detail";
+    if (resumo.tipo === "idioma") {
+      state.activeTab = "idiomas";
+      state.selectedLanguageId = resumo.itemId;
+      state.selectedItemId = null;
+      state.currentView = "language-detail";
+    } else {
+      state.activeTab = resumo.tipo === "curso" ? "cursos" : "faculdade";
+      state.selectedItemId = resumo.itemId;
+      state.selectedLanguageId = null;
+      state.currentView = "detail";
+    }
     renderizar();
   });
 }
@@ -1718,7 +2082,7 @@ inicializarTimer({
   onPhaseChange: (transicao, resumo) => {
     if (state.user) {
       exibirBanner("info", transicao.mensagem);
-      if (state.currentView === "detail" && resumo && state.selectedItemId === resumo.itemId) {
+      if (estaNaTelaDoItemTimer(resumo)) {
         renderizar();
       }
     }
@@ -1740,7 +2104,9 @@ observarSessao(async (user) => {
     state.semesters = [];
     state.studyItems = [];
     state.studyLogs = [];
+    state.languages = [];
     state.selectedItemId = null;
+    state.selectedLanguageId = null;
     state.currentView = "dashboard";
     if (timerGlobalBar) timerGlobalBar.hidden = true;
     mostrarTela("login");

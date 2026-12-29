@@ -1,7 +1,8 @@
 /* Ajustes responsivos para tablet e celular (360px a 768px) */
 
 @media (max-width: 900px) {
-  .stats-strip {
+  .stats-strip,
+  .languages-stats-strip {
     grid-template-columns: 1fr;
   }
 
@@ -53,14 +54,15 @@
   /* Abas e botoes com alvo de toque confortavel (>= 44px) */
   .main-tabs {
     width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .tab-btn {
-    flex: 1;
     min-height: 42px;
     text-align: center;
-    padding: 0.5rem 0.6rem;
-    font-size: 0.88rem;
+    padding: 0.45rem 0.4rem;
+    font-size: 0.84rem;
   }
 
   .btn {
@@ -248,13 +250,20 @@
     grid-template-columns: 1fr;
   }
 
-  .backup-actions,
   .modal-actions {
     flex-direction: column-reverse;
   }
 
-  .backup-actions .btn,
   .modal-actions .btn {
+    width: 100%;
+  }
+
+  .level-cert-box {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .level-cert-box .btn {
     width: 100%;
   }
 
@@ -333,6 +342,12 @@
   .stats-history-row {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+@media (max-width: 480px) {
+  .main-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

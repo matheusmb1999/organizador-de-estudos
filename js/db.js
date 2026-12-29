@@ -43,17 +43,24 @@ function studyLogRef(uid, logId) {
   return doc(db, "users", uid, "studyLogs", logId);
 }
 
+function languagesCol(uid) {
+  return collection(db, "users", uid, "languages");
+}
+
+function languageRef(uid, languageId) {
+  return doc(db, "users", uid, "languages", languageId);
+}
+
 // --- Preferencias (users/{uid}/settings/preferences) ---
 
 export async function carregarPreferencias(uid) {
   const snapshot = await getDoc(preferencesRef(uid));
   if (!snapshot.exists()) {
-    return { activeSemesterId: null, ultimoBackupEm: null };
+    return { activeSemesterId: null };
   }
   const dados = snapshot.data();
   return {
-    activeSemesterId: dados.activeSemesterId ?? null,
-    ultimoBackupEm: dados.ultimoBackupEm ?? null
+    activeSemesterId: dados.activeSemesterId ?? null
   };
 }
 
@@ -210,17 +217,61 @@ export async function excluirLogEstudo(uid, logId) {
   await deleteDoc(studyLogRef(uid, logId));
 }
 
+// --- Idiomas (users/{uid}/languages) ---
+
+export async function listarIdiomas(uid) {
+  const snapshot = await getDocs(languagesCol(uid));
+  return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+export async function criarIdioma(
+  uid,
+  { nome, plataforma = null, estrutura = "open_english", niveis = [] }
+) {
+  const payload = {
+    nome: nome.trim(),
+    plataforma: plataforma ? String(plataforma).trim() : null,
+    estrutura,
+    notebookUrl: null,
+    niveis: Array.isArray(niveis) ? niveis : [],
+    criadoEm: serverTimestamp(),
+    atualizadoEm: serverTimestamp()
+  };
+  const docRef = await addDoc(languagesCol(uid), payload);
+  return {
+    id: docRef.id,
+    nome: payload.nome,
+    plataforma: payload.plataforma,
+    estrutura: payload.estrutura,
+    notebookUrl: null,
+    niveis: payload.niveis,
+    criadoEm: { toDate: () => new Date() }
+  };
+}
+
+export async function atualizarIdioma(uid, languageId, dados) {
+  await updateDoc(languageRef(uid, languageId), {
+    ...dados,
+    atualizadoEm: serverTimestamp()
+  });
+}
+
+export async function excluirIdioma(uid, languageId) {
+  await deleteDoc(languageRef(uid, languageId));
+}
+
 // --- Carga inicial consolidada ---
 
 export async function carregarDadosUsuario(uid) {
-  const [preferences, semesters, studyItems, studyLogs] = await Promise.all([
+  const [preferences, semesters, studyItems, studyLogs, languages] = await Promise.all([
     carregarPreferencias(uid),
     listarSemestres(uid),
     listarItensEstudo(uid),
-    listarLogsEstudo(uid)
+    listarLogsEstudo(uid),
+    listarIdiomas(uid)
   ]);
 
-  return { preferences, semesters, studyItems, studyLogs };
+  return { preferences, semesters, studyItems, studyLogs, languages };
 }
 
 /**

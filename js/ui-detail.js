@@ -1,5 +1,6 @@
 // Renderizacao da Tela de Detalhe de uma Disciplina ou Curso
 import {
+  calcularProgressoIdioma,
   calcularProgressoItem,
   escapeHtml,
   formatarDataBR,
@@ -9,6 +10,7 @@ import {
   obterRotulosTipo,
   ordenarAvaliacoes,
   ordenarLogsMaisRecentes,
+  ordenarNiveisIdioma,
   somarMinutosPorItem
 } from "./logic.js";
 import { obterResumoTimer, POMODORO_PRESETS } from "./timer.js";
@@ -179,8 +181,9 @@ function renderizarBlocoCronometro(item, state) {
           <button
             type="button"
             class="btn btn-secondary btn-sm"
-            data-action="open-item"
+            data-action="${timerAtivo.tipo === "idioma" ? "open-language" : "open-item"}"
             data-item-id="${escapeHtml(timerAtivo.itemId)}"
+            data-language-id="${escapeHtml(timerAtivo.itemId)}"
           >
             Ir para ${escapeHtml(timerAtivo.nomeItem)}
           </button>
@@ -316,6 +319,7 @@ function renderizarBlocoCronometro(item, state) {
             class="btn btn-timer-start btn-sm"
             data-action="timer-start"
             data-item-id="${escapeHtml(item.id)}"
+            data-tipo="${escapeHtml(item.tipo)}"
           >
             &#9654; Iniciar
           </button>
@@ -763,6 +767,425 @@ export function renderizarDetalhe(container, state) {
     <section class="card detail-section">
       <div class="section-header-row">
         <h2 class="section-title">Histórico de Horas (${logsDoItem.length})</h2>
+      </div>
+      ${logsHtml}
+    </section>
+  `;
+}
+
+/**
+ * Renderiza um nivel de idioma em acordeao (<details>) com checklist de metas e dados de certificado.
+ */
+function renderizarNivelIdiomaAcordeao(nivel, idioma, expandedLevelIds) {
+  const metas = Array.isArray(nivel.metas) ? nivel.metas : [];
+  const metasConcluidas = metas.filter((m) => m.concluido).length;
+  const aberto = expandedLevelIds.has(nivel.id);
+
+  const badgeCert = nivel.tipoCertificado
+    ? `<span class="cert-type-badge ${
+        nivel.tipoCertificado.toLowerCase() === "proficiency"
+          ? "cert-type-proficiency"
+          : "cert-type-completion"
+      }">${escapeHtml(nivel.tipoCertificado)}</span>`
+    : "";
+
+  const indicadorProgresso =
+    metas.length > 0
+      ? `<span class="text-muted text-sm">${metasConcluidas}/${metas.length} metas</span>`
+      : "";
+
+  const metasHtml =
+    metas.length > 0
+      ? `<ul class="module-list">
+          ${metas
+            .map(
+              (meta) => `
+                <li class="module-row ${meta.concluido ? "module-done" : ""}">
+                  <label class="module-check">
+                    <input
+                      type="checkbox"
+                      data-action="toggle-level-goal"
+                      data-level-id="${escapeHtml(nivel.id)}"
+                      data-goal-id="${escapeHtml(meta.id)}"
+                      ${meta.concluido ? "checked" : ""}
+                    >
+                    <span>${escapeHtml(meta.titulo)}</span>
+                  </label>
+                  <div class="row-actions">
+                    <button
+                      type="button"
+                      class="btn-icon"
+                      data-action="edit-level-goal"
+                      data-level-id="${escapeHtml(nivel.id)}"
+                      data-goal-id="${escapeHtml(meta.id)}"
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-icon btn-icon-danger"
+                      data-action="delete-level-goal"
+                      data-level-id="${escapeHtml(nivel.id)}"
+                      data-goal-id="${escapeHtml(meta.id)}"
+                    >
+                      Excluir
+                    </button>
+                  </div>
+                </li>
+              `
+            )
+            .join("")}
+        </ul>`
+      : `<p class="text-muted text-sm empty-inline">Nenhuma meta interna cadastrada. Você pode marcar o nível acima diretamente ou adicionar metas abaixo.</p>`;
+
+  return `
+    <details
+      class="theme-accordion ${nivel.concluido ? "theme-done" : ""}"
+      data-level-id="${escapeHtml(nivel.id)}"
+      ${aberto ? "open" : ""}
+    >
+      <summary class="theme-summary">
+        <div class="theme-summary-left">
+          <span class="theme-chevron" aria-hidden="true"></span>
+          <input
+            type="checkbox"
+            class="theme-checkbox"
+            data-action="toggle-level"
+            data-level-id="${escapeHtml(nivel.id)}"
+            ${nivel.concluido ? "checked" : ""}
+            aria-label="Marcar ${escapeHtml(nivel.titulo)} como concluído"
+          >
+          <span class="theme-title">${escapeHtml(nivel.titulo)}</span>
+          ${badgeCert}
+        </div>
+
+        <div class="theme-summary-right">
+          <span class="theme-toggle-hint" aria-hidden="true">
+            <span class="hint-closed">Ver detalhes</span>
+            <span class="hint-open">Ocultar</span>
+          </span>
+          <span class="status-pill ${nivel.concluido ? "status-done" : "status-active"}">
+            ${nivel.concluido ? "Concluído" : "Em andamento"}
+          </span>
+          ${indicadorProgresso}
+          <button
+            type="button"
+            class="btn-icon"
+            data-action="open-edit-level"
+            data-level-id="${escapeHtml(nivel.id)}"
+          >
+            Editar
+          </button>
+          <button
+            type="button"
+            class="btn-icon btn-icon-danger"
+            data-action="delete-level"
+            data-level-id="${escapeHtml(nivel.id)}"
+          >
+            Excluir
+          </button>
+        </div>
+      </summary>
+
+      <div class="theme-body">
+        ${metasHtml}
+
+        <form class="inline-add-form" data-action="add-level-goal" data-level-id="${escapeHtml(nivel.id)}">
+          <input
+            type="text"
+            name="titulo"
+            class="input-text"
+            placeholder="Nova meta (ex.: Lições, Aulas ao vivo, Prática, Prova de nível)..."
+            required
+          >
+          <button type="submit" class="btn btn-secondary btn-sm">
+            + Adicionar
+          </button>
+        </form>
+
+        <div class="level-cert-box">
+          <div class="level-cert-info">
+            <div class="course-meta-item">
+              <span class="text-muted text-sm">Data de conclusão</span>
+              <strong>${nivel.dataConclusao ? escapeHtml(formatarDataBR(nivel.dataConclusao)) : "Não informada"}</strong>
+            </div>
+            <div class="course-meta-item">
+              <span class="text-muted text-sm">Certificado</span>
+              ${
+                nivel.linkCertificado
+                  ? `<a
+                       href="${escapeHtml(nivel.linkCertificado)}"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="btn-link"
+                     >
+                       Abrir certificado &#8599;
+                     </a>`
+                  : `<span class="text-muted text-sm">Não informado</span>`
+              }
+            </div>
+          </div>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            data-action="open-edit-level"
+            data-level-id="${escapeHtml(nivel.id)}"
+          >
+            Editar certificado / data
+          </button>
+        </div>
+      </div>
+    </details>
+  `;
+}
+
+/**
+ * Renderiza a tela de detalhe completa de um Idioma (niveis em acordeao, Notebook Gemini e Cronometro).
+ */
+export function renderizarDetalheIdioma(container, state) {
+  const { languages = [], studyLogs, selectedLanguageId, expandedLevelIds } = state;
+  const idioma = languages.find((l) => l.id === selectedLanguageId);
+
+  if (!idioma) {
+    container.innerHTML = `
+      <section class="card empty-state">
+        <h2>Idioma não encontrado</h2>
+        <p class="text-muted">O idioma selecionado não existe ou foi removido.</p>
+        <button type="button" class="btn btn-primary" data-action="back-to-dashboard">
+          Voltar aos Idiomas
+        </button>
+      </section>
+    `;
+    return;
+  }
+
+  const niveis = ordenarNiveisIdioma(idioma.niveis);
+  const progresso = calcularProgressoIdioma(idioma);
+  const totalMinutos = somarMinutosPorItem(studyLogs, idioma.id);
+  const concluido = progresso.totalNiveis > 0 && progresso.percentual >= 100;
+  const notebookUrl =
+    typeof idioma.notebookUrl === "string" && idioma.notebookUrl.trim()
+      ? idioma.notebookUrl.trim()
+      : null;
+
+  const logsDoIdioma = ordenarLogsMaisRecentes(
+    studyLogs.filter((log) => log.itemId === idioma.id)
+  );
+
+  const niveisHtml =
+    niveis.length > 0
+      ? `<div class="accordion-list">
+          ${niveis
+            .map((nivel) => renderizarNivelIdiomaAcordeao(nivel, idioma, expandedLevelIds))
+            .join("")}
+        </div>`
+      : `<p class="text-muted text-sm empty-inline">Nenhum nível cadastrado ainda. Clique em "+ Novo Nível" acima para começar.</p>`;
+
+  const logsHtml =
+    logsDoIdioma.length > 0
+      ? `<ul class="log-list">
+          ${logsDoIdioma
+            .map(
+              (log) => `
+                <li class="log-row">
+                  <div class="log-info">
+                    <strong>${formatarDataBR(log.data)}</strong>
+                    <span class="hours-pill">${formatarMinutos(log.duracaoMinutos)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn-icon btn-icon-danger"
+                    data-action="delete-log"
+                    data-log-id="${escapeHtml(log.id)}"
+                  >
+                    Excluir
+                  </button>
+                </li>
+              `
+            )
+            .join("")}
+        </ul>`
+      : `<p class="text-muted empty-inline">Nenhum bloco de horas registrado para este idioma ainda.</p>`;
+
+  // Adaptador para reutilizar o mesmo componente visual do Cronometro de Estudos
+  const itemParaTimer = {
+    id: idioma.id,
+    tipo: "idioma",
+    titulo: idioma.nome
+  };
+
+  container.innerHTML = `
+    <div class="detail-nav">
+      <button type="button" class="btn btn-secondary btn-sm" data-action="back-to-dashboard">
+        &larr; Voltar
+      </button>
+    </div>
+
+    <section class="card detail-header">
+      <div class="panel-header-top">
+        <div>
+          <div class="eyebrow-row">
+            <span class="badge badge-language-tag">Idioma</span>
+            ${
+              idioma.plataforma
+                ? `<span class="badge badge-neutral">${escapeHtml(idioma.plataforma)}</span>`
+                : ""
+            }
+            <span class="status-pill ${concluido ? "status-done" : "status-active"}">
+              ${concluido ? "Concluído" : "Em andamento"}
+            </span>
+          </div>
+          <h1 class="page-title">${escapeHtml(idioma.nome)}</h1>
+        </div>
+
+        <div class="actions-inline">
+          <button
+            type="button"
+            class="btn btn-primary"
+            data-action="open-log-hours"
+            data-tipo="idioma"
+            data-item-id="${escapeHtml(idioma.id)}"
+          >
+            + Registrar Horas
+          </button>
+
+          <div class="dropdown-wrap">
+            <button
+              type="button"
+              class="btn btn-secondary btn-more-options"
+              data-action="toggle-detail-menu"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-label="Mais opções"
+              title="Mais opções"
+            >
+              ${ICONE_TRES_PONTOS}
+            </button>
+            <div class="dropdown-menu" data-detail-menu role="menu" hidden>
+              <button
+                type="button"
+                class="dropdown-item"
+                role="menuitem"
+                data-action="edit-language"
+                data-language-id="${escapeHtml(idioma.id)}"
+              >
+                Editar Idioma
+              </button>
+              <button
+                type="button"
+                class="dropdown-item dropdown-item-danger"
+                role="menuitem"
+                data-action="delete-language"
+                data-language-id="${escapeHtml(idioma.id)}"
+              >
+                Excluir
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="detail-metrics">
+        <div class="detail-progress ${concluido ? "detail-progress-done" : ""}">
+          <div class="progress-meta">
+            <span>Progresso Geral (${progresso.niveisConcluidos}/${progresso.totalNiveis} níveis concluídos)</span>
+            <strong>${progresso.percentual}%</strong>
+          </div>
+          <div class="progress-track progress-track-lg" aria-hidden="true">
+            <div class="progress-fill" style="width: ${progresso.percentual}%"></div>
+          </div>
+        </div>
+
+        <div class="stat-box detail-hours-box">
+          <span class="stat-label">Total Estudado</span>
+          <strong class="stat-value">${formatarMinutos(totalMinutos)}</strong>
+        </div>
+      </div>
+
+      <div class="detail-extras-grid detail-extras-single">
+        <div class="detail-extra-box">
+          <div class="detail-extra-header">
+            <span class="stat-label notebook-label-row">
+              ${ICONE_NOTEBOOK_GEMINI}
+              <span>Notebook Gemini</span>
+            </span>
+            ${
+              notebookUrl
+                ? `<div class="row-actions">
+                     <button
+                       type="button"
+                       class="btn-icon"
+                       data-action="edit-language-notebook"
+                       data-language-id="${escapeHtml(idioma.id)}"
+                     >
+                       Editar
+                     </button>
+                     <button
+                       type="button"
+                       class="btn-icon btn-icon-danger"
+                       data-action="remove-language-notebook"
+                       data-language-id="${escapeHtml(idioma.id)}"
+                     >
+                       Remover
+                     </button>
+                   </div>`
+                : ""
+            }
+          </div>
+
+          <div class="detail-extra-content">
+            ${
+              notebookUrl
+                ? `<a
+                     href="${escapeHtml(notebookUrl)}"
+                     target="_blank"
+                     rel="noopener noreferrer"
+                     class="btn btn-secondary btn-sm external-link-btn"
+                   >
+                     ${ICONE_NOTEBOOK_GEMINI}
+                     <span>Abrir Notebook Gemini &#8599;</span>
+                   </a>`
+                : `<span class="text-muted text-sm">Nenhum link salvo</span>
+                   <button
+                     type="button"
+                     class="btn btn-secondary btn-sm"
+                     data-action="edit-language-notebook"
+                     data-language-id="${escapeHtml(idioma.id)}"
+                   >
+                     + Adicionar link
+                   </button>`
+            }
+          </div>
+        </div>
+      </div>
+    </section>
+
+    ${renderizarBlocoCronometro(itemParaTimer, state)}
+
+    <section class="card detail-section">
+      <div class="section-header-row">
+        <div>
+          <h2 class="section-title">Níveis (${niveis.length})</h2>
+          <p class="text-muted text-sm">
+            Expanda cada nível para gerenciar metas internas, link do certificado e data de conclusão.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="btn btn-primary btn-sm"
+          data-action="open-add-level"
+          data-language-id="${escapeHtml(idioma.id)}"
+        >
+          + Novo Nível
+        </button>
+      </div>
+
+      ${niveisHtml}
+    </section>
+
+    <section class="card detail-section">
+      <div class="section-header-row">
+        <h2 class="section-title">Histórico de Horas (${logsDoIdioma.length})</h2>
       </div>
       ${logsHtml}
     </section>

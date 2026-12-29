@@ -1,6 +1,7 @@
 // Renderizacao das abas principais: Faculdade e Cursos Complementares
 import {
   calcularContadorSemestre,
+  calcularProgressoIdioma,
   calcularProgressoItem,
   calcularStatusDataImportante,
   calcularStatusInicioSemestre,
@@ -16,12 +17,13 @@ import {
   obterRotulosTipo,
   ordenarDatasImportantes,
   ordenarItensEstudo,
+  ordenarNiveisIdioma,
   somarMinutosPorAnoCursos,
   somarMinutosPorItem,
   somarMinutosPorSemestre,
-  somarMinutosTodosCursos
+  somarMinutosTodosCursos,
+  somarMinutosTodosIdiomas
 } from "./logic.js";
-import { formatarDataHoraBackup } from "./backup.js";
 
 /**
  * Renderiza um cartao de disciplina ou curso para a grade do painel.
@@ -351,7 +353,6 @@ function renderizarAbaFaculdade(state) {
   const { semesters, studyItems, studyLogs, preferences } = state;
   const activeSemester = semesters.find((s) => s.id === preferences.activeSemesterId) || null;
   const archivedCount = semesters.filter((s) => s.id !== activeSemester?.id).length;
-  const textoUltimoBackup = formatarDataHoraBackup(preferences.ultimoBackupEm);
   const rotulosFaculdade = obterRotulosTipo("faculdade");
 
   // Caso ainda nao haja semestre ativo configurado
@@ -362,14 +363,15 @@ function renderizarAbaFaculdade(state) {
           <div>
             <h1 class="page-title">Faculdade</h1>
             <p class="text-muted">Crie seu primeiro semestre para começar a organizar suas disciplinas e horas.</p>
-            <p class="text-muted text-sm backup-status-line">
-              Último backup: <strong>${escapeHtml(textoUltimoBackup)}</strong>
-            </p>
           </div>
           <div class="actions-inline">
-            <button type="button" class="btn btn-secondary" data-action="open-history">
-              Histórico / Backup${archivedCount > 0 ? ` (${archivedCount})` : ""}
-            </button>
+            ${
+              archivedCount > 0
+                ? `<button type="button" class="btn btn-secondary" data-action="open-history">
+                     Histórico (${archivedCount})
+                   </button>`
+                : ""
+            }
             <button type="button" class="btn btn-primary" data-action="open-new-semester">
               + Novo Semestre
             </button>
@@ -473,7 +475,7 @@ function renderizarAbaFaculdade(state) {
         </div>
 
         <div class="stat-box stat-box-actions">
-          <span class="stat-label">Gestão e Backup</span>
+          <span class="stat-label">Gestão do Semestre</span>
           <div class="actions-inline">
             <button type="button" class="btn btn-secondary btn-sm" data-action="open-new-semester">
               Novo / Trocar
@@ -482,12 +484,9 @@ function renderizarAbaFaculdade(state) {
               Arquivar Atual
             </button>
             <button type="button" class="btn btn-secondary btn-sm" data-action="open-history">
-              Histórico / Backup${archivedCount > 0 ? ` (${archivedCount})` : ""}
+              Histórico${archivedCount > 0 ? ` (${archivedCount})` : ""}
             </button>
           </div>
-          <span class="text-muted text-sm">
-            Último backup: <strong>${escapeHtml(textoUltimoBackup)}</strong>
-          </span>
         </div>
       </div>
     </section>
@@ -656,11 +655,142 @@ function renderizarAbaCursos(state) {
 }
 
 /**
+ * Renderiza o cartao de um idioma na aba Idiomas.
+ */
+function renderizarCartaoIdioma(idioma, studyLogs) {
+  const progresso = calcularProgressoIdioma(idioma);
+  const niveis = ordenarNiveisIdioma(idioma.niveis);
+  const minutosIdioma = somarMinutosPorItem(studyLogs, idioma.id);
+  const concluido = progresso.totalNiveis > 0 && progresso.percentual >= 100;
+  const proximoNivel = niveis.find((n) => !n.concluido) || null;
+
+  const badgeStatus = concluido
+    ? "Concluído"
+    : proximoNivel
+      ? proximoNivel.cefr
+        ? `Atual · ${proximoNivel.cefr}`
+        : "Em andamento"
+      : "Em andamento";
+
+  const resumoNiveis =
+    progresso.totalNiveis > 0
+      ? `${progresso.niveisConcluidos}/${progresso.totalNiveis} níveis concluídos`
+      : "Sem níveis cadastrados";
+
+  return `
+    <article
+      class="study-card ${concluido ? "study-card-done" : ""}"
+      data-action="open-language"
+      data-language-id="${escapeHtml(idioma.id)}"
+      tabindex="0"
+      role="button"
+      aria-label="Abrir idioma ${escapeHtml(idioma.nome)}"
+    >
+      <div class="study-card-header">
+        <h3 class="study-card-title">${escapeHtml(idioma.nome)}</h3>
+        <span class="status-pill ${concluido ? "status-done" : "status-active"}">
+          ${escapeHtml(badgeStatus)}
+        </span>
+      </div>
+
+      ${
+        idioma.plataforma
+          ? `<div class="study-card-institution">${escapeHtml(idioma.plataforma)}</div>`
+          : ""
+      }
+
+      <div class="progress-block">
+        <div class="progress-meta">
+          <span>Progresso</span>
+          <strong>${progresso.percentual}%</strong>
+        </div>
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-fill" style="width: ${progresso.percentual}%"></div>
+        </div>
+      </div>
+
+      <div class="study-card-footer">
+        <span class="text-muted">${escapeHtml(resumoNiveis)}</span>
+        <span class="hours-pill">${formatarMinutos(minutosIdioma)}</span>
+      </div>
+    </article>
+  `;
+}
+
+/**
+ * Renderiza o painel da aba Idiomas.
+ */
+function renderizarAbaIdiomas(state) {
+  const { languages = [], studyLogs } = state;
+  const idiomasOrdenados = [...languages].sort((a, b) =>
+    String(a.nome || "").localeCompare(String(b.nome || ""), "pt-BR", { sensitivity: "base" })
+  );
+  const totalMinutosIdiomas = somarMinutosTodosIdiomas(studyLogs);
+
+  const gradeHtml =
+    idiomasOrdenados.length > 0
+      ? `<div class="cards-grid">${idiomasOrdenados
+          .map((lang) => renderizarCartaoIdioma(lang, studyLogs))
+          .join("")}</div>`
+      : `
+        <section class="card empty-state">
+          <h2>Nenhum idioma cadastrado</h2>
+          <p class="text-muted">
+            Cadastre seus idiomas (com a estrutura pronta da Open English de Níveis 1 a 10 - CEFR ou personalizada) para acompanhar níveis, certificados e horas estudadas.
+          </p>
+          <button type="button" class="btn btn-primary" data-action="open-new-language">
+            + Novo Idioma
+          </button>
+        </section>
+      `;
+
+  return `
+    <section class="panel-header card">
+      <div class="panel-header-top">
+        <div>
+          <span class="badge badge-language-tag">Idiomas</span>
+          <h1 class="page-title">Meus Idiomas</h1>
+        </div>
+
+        <div class="actions-inline">
+          <button type="button" class="btn btn-primary" data-action="open-log-hours" data-tipo="idioma">
+            + Registrar Horas
+          </button>
+          <button type="button" class="btn btn-secondary" data-action="open-new-language">
+            + Novo Idioma
+          </button>
+        </div>
+      </div>
+
+      <div class="stats-strip languages-stats-strip">
+        <div class="stat-box stat-box-highlight">
+          <span class="stat-label">Horas Estudadas em Idiomas</span>
+          <strong class="stat-value">${formatarMinutos(totalMinutosIdiomas)}</strong>
+          <span class="text-muted text-sm">Total acumulado</span>
+        </div>
+
+        <div class="stat-box">
+          <span class="stat-label">Idiomas Cadastrados</span>
+          <strong class="stat-value">${idiomasOrdenados.length}</strong>
+          <span class="text-muted text-sm">
+            ${idiomasOrdenados.length === 1 ? "1 idioma ativo" : `${idiomasOrdenados.length} idiomas`}
+          </span>
+        </div>
+      </div>
+    </section>
+
+    ${gradeHtml}
+  `;
+}
+
+/**
  * Renderiza o painel principal conforme a aba ativa.
  */
 export function renderizarDashboard(container, state) {
   if (state.activeTab === "cursos") {
     container.innerHTML = renderizarAbaCursos(state);
+  } else if (state.activeTab === "idiomas") {
+    container.innerHTML = renderizarAbaIdiomas(state);
   } else {
     container.innerHTML = renderizarAbaFaculdade(state);
   }

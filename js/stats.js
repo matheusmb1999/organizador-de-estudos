@@ -355,8 +355,10 @@ function obterCoresTemaChart() {
     border: ler("--color-border", isLight ? "#e2e8f0" : "#2b384e"),
     primary: ler("--color-primary", isLight ? "#2563eb" : "#3b82f6"),
     primaryBg: isLight ? "rgba(37, 99, 235, 0.78)" : "rgba(59, 130, 246, 0.82)",
+    facultyDistBg: isLight ? "rgba(225, 29, 72, 0.82)" : "rgba(244, 63, 94, 0.86)",
     secondary: "#8b5cf6",
     secondaryBg: isLight ? "rgba(124, 58, 237, 0.78)" : "rgba(139, 92, 246, 0.84)",
+    languageBg: isLight ? "rgba(217, 119, 6, 0.84)" : "rgba(245, 158, 11, 0.86)",
     success: ler("--color-success", isLight ? "#059669" : "#10b981"),
     successBg: isLight ? "rgba(5, 150, 105, 0.8)" : "rgba(16, 185, 129, 0.82)",
     metaBg: isLight ? "rgba(100, 116, 139, 0.45)" : "rgba(148, 163, 184, 0.38)"
@@ -370,7 +372,13 @@ function montarGraficos(dadosCalculados) {
   if (!ChartLib) return;
 
   const cores = obterCoresTemaChart();
-  const { seriePeriodo, minutosFaculdade, minutosCursos, metaVsRealizado } = dadosCalculados;
+  const {
+    seriePeriodo,
+    minutosFaculdade,
+    minutosCursos,
+    minutosIdiomas,
+    metaVsRealizado
+  } = dadosCalculados;
 
   // 1. Grafico de Horas Estudadas por Periodo (Semanal ou Mensal)
   const canvasPeriodo = document.getElementById("chart-stats-period");
@@ -431,24 +439,30 @@ function montarGraficos(dadosCalculados) {
     );
   }
 
-  // 2. Grafico de Distribuicao Faculdade vs. Cursos (Rosca / Doughnut)
+  // 2. Grafico de Distribuicao Faculdade vs. Cursos vs. Idiomas (Rosca / Doughnut)
   const canvasDist = document.getElementById("chart-stats-distribution");
-  if (canvasDist && minutosFaculdade + minutosCursos > 0) {
-    const totalDist = minutosFaculdade + minutosCursos;
+  const totalDist = minutosFaculdade + minutosCursos + minutosIdiomas;
+  if (canvasDist && totalDist > 0) {
+    const labelsDist = ["Faculdade", "Cursos"];
     const minsDist = [minutosFaculdade, minutosCursos];
+    const bgDist = [cores.facultyDistBg, cores.secondaryBg];
+
+    // Inclui a fatia de Idiomas no anel quando houver tempo registrado (mantem leitura limpa se 0h)
+    if (minutosIdiomas > 0) {
+      labelsDist.push("Idiomas");
+      minsDist.push(minutosIdiomas);
+      bgDist.push(cores.languageBg);
+    }
 
     chartInstances.push(
       new ChartLib(canvasDist, {
         type: "doughnut",
         data: {
-          labels: ["Faculdade", "Cursos Complementares"],
+          labels: labelsDist,
           datasets: [
             {
-              data: [
-                Number((minutosFaculdade / 60).toFixed(2)),
-                Number((minutosCursos / 60).toFixed(2))
-              ],
-              backgroundColor: [cores.primaryBg, cores.secondaryBg],
+              data: minsDist.map((m) => Number((m / 60).toFixed(2))),
+              backgroundColor: bgDist,
               borderColor: cores.surface,
               borderWidth: 2
             }
@@ -554,7 +568,7 @@ function montarGraficos(dadosCalculados) {
 export function renderizarEstatisticas(container, state) {
   destruirGraficosStats();
 
-  const { studyItems, studyLogs } = state;
+  const { studyItems, languages = [], studyLogs } = state;
   const hoje = hojeISO();
   const mesAtual = mesAtualChave(hoje);
 
@@ -571,6 +585,9 @@ export function renderizarEstatisticas(container, state) {
     .reduce((soma, log) => soma + (Number(log.duracaoMinutos) || 0), 0);
   const minutosCursos = studyLogs
     .filter((log) => log.tipo === "curso")
+    .reduce((soma, log) => soma + (Number(log.duracaoMinutos) || 0), 0);
+  const minutosIdiomas = studyLogs
+    .filter((log) => log.tipo === "idioma")
     .reduce((soma, log) => soma + (Number(log.duracaoMinutos) || 0), 0);
 
   const { streakAtual, maiorStreak } = calcularStreaks(studyLogs, hoje);
@@ -592,7 +609,10 @@ export function renderizarEstatisticas(container, state) {
       ? state.statsHistoryMonth
       : mesAtual;
 
-  const mapaItens = new Map(studyItems.map((item) => [item.id, item]));
+  const mapaItens = new Map(studyItems.map((item) => [item.id, item.titulo]));
+  for (const lang of languages) {
+    mapaItens.set(lang.id, lang.nome);
+  }
   const logsDoMes = ordenarLogsMaisRecentes(
     studyLogs.filter((log) => typeof log.data === "string" && log.data.startsWith(mesSelecionado))
   );
@@ -636,16 +656,22 @@ export function renderizarEstatisticas(container, state) {
       ? `<ul class="stats-history-list">
           ${logsDoMes
             .map((log) => {
-              const item = mapaItens.get(log.itemId);
-              const nomeItem = item ? item.titulo : "Item removido";
+              const nomeItem = mapaItens.get(log.itemId) || "Item removido";
               const isCurso = log.tipo === "curso";
+              const isIdioma = log.tipo === "idioma";
+              const classeBadge = isIdioma
+                ? "badge-language-tag"
+                : isCurso
+                  ? "badge-course-tag"
+                  : "";
+              const textoBadge = isIdioma ? "Idiomas" : isCurso ? "Curso" : "Faculdade";
               return `
                 <li class="stats-history-row">
                   <div class="stats-history-main">
                     <span class="stats-history-date">${escapeHtml(formatarDataBR(log.data))}</span>
                     <strong class="stats-history-name">${escapeHtml(nomeItem)}</strong>
-                    <span class="badge ${isCurso ? "badge-course-tag" : ""}">
-                      ${isCurso ? "Curso" : "Faculdade"}
+                    <span class="badge ${classeBadge}">
+                      ${textoBadge}
                     </span>
                   </div>
                   <span class="hours-pill">${formatarMinutos(log.duracaoMinutos)}</span>
@@ -759,14 +785,18 @@ export function renderizarEstatisticas(container, state) {
       <div class="card stats-chart-card">
         <div class="stats-chart-header">
           <div>
-            <h2 class="section-title">Faculdade vs. Cursos</h2>
-            <p class="text-muted text-sm stats-chart-sub">Distribuição total do tempo registrado.</p>
+            <h2 class="section-title">Distribuição por Categoria</h2>
+            <p class="text-muted text-sm stats-chart-sub">
+              Faculdade: <strong>${formatarMinutos(minutosFaculdade)}</strong>
+              &middot; Cursos: <strong>${formatarMinutos(minutosCursos)}</strong>
+              &middot; Idiomas: <strong>${formatarMinutos(minutosIdiomas)}</strong>
+            </p>
           </div>
         </div>
         ${
-          minutosFaculdade + minutosCursos > 0
+          minutosFaculdade + minutosCursos + minutosIdiomas > 0
             ? `<div class="chart-canvas-wrap chart-canvas-doughnut">
-                 <canvas id="chart-stats-distribution" aria-label="Distribuição entre Faculdade e Cursos"></canvas>
+                 <canvas id="chart-stats-distribution" aria-label="Distribuição entre Faculdade, Cursos e Idiomas"></canvas>
                </div>`
             : `<p class="text-muted text-sm empty-inline">Ainda não há registros de horas para exibir a distribuição.</p>`
         }
@@ -816,6 +846,7 @@ export function renderizarEstatisticas(container, state) {
     seriePeriodo,
     minutosFaculdade,
     minutosCursos,
+    minutosIdiomas,
     metaVsRealizado
   });
 }

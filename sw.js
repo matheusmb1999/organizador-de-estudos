@@ -2,7 +2,7 @@
 // Estrategia Network-First apenas para assets locais (mesma origem, metodo GET).
 // NUNCA intercepta APIs externas (Firebase, Google, gstatic, reCAPTCHA, jsDelivr, etc.).
 
-const CACHE_NAME = "organizador-estudos-v3";
+const CACHE_NAME = "organizador-estudos-v5";
 
 const LOCAL_ASSETS = [
   "./",
@@ -15,7 +15,6 @@ const LOCAL_ASSETS = [
   "./js/auth.js",
   "./js/db.js",
   "./js/logic.js",
-  "./js/backup.js",
   "./js/ai.js",
   "./js/timer.js",
   "./js/stats.js",
@@ -83,7 +82,7 @@ self.addEventListener("fetch", (event) => {
           caches
             .open(CACHE_NAME)
             .then((cache) => cache.put(request, responseClone))
-            .catch(() => {});
+            .catch(() => { });
         }
         return networkResponse;
       })

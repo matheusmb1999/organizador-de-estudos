@@ -1019,33 +1019,7 @@
   border-color: var(--color-primary);
 }
 
-/* --- Painel de Backup e Confirmacao de Restauracao --- */
-.backup-status-line {
-  margin-bottom: 0;
-}
-
-.backup-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.backup-panel-header {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-
-.backup-panel-header p {
-  margin-bottom: 0;
-}
-
-.backup-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-}
-
+/* --- Resumo de confirmacao em modais --- */
 .modal-subtitle {
   font-size: 0.98rem;
   margin-bottom: 0.35rem;
@@ -1957,6 +1931,61 @@
 .badge-course-tag {
   color: var(--color-schedule-text);
   background-color: var(--color-schedule-bg);
+}
+
+/* --- Aba Idiomas e Niveis em Acordeao (Rodada 5B) --- */
+.badge-language-tag {
+  color: var(--color-ai-cyan-text);
+  background-color: var(--color-ai-cyan-bg);
+}
+
+.languages-stats-strip {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.detail-extras-single {
+  grid-template-columns: 1fr;
+}
+
+.cert-type-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.52rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cert-type-completion {
+  background-color: var(--color-ai-cyan-bg);
+  color: var(--color-ai-cyan-text);
+  border: 1px solid var(--color-ai-cyan-border);
+}
+
+.cert-type-proficiency {
+  background-color: var(--color-ai-purple-bg);
+  color: var(--color-ai-purple-text);
+  border: 1px solid var(--color-ai-purple-border);
+}
+
+.level-cert-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  padding: 0.75rem 0.85rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface-alt);
+}
+
+.level-cert-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.25rem;
+  flex-wrap: wrap;
 }
 
 /* --- Spinner --- */

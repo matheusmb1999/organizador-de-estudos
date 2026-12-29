@@ -856,6 +856,248 @@ export function calcularStatusDataImportante(dataISO, dataReferenciaISO = hojeIS
   };
 }
 
+// --- Idiomas e Preset Open English (Rodada 5B) ---
+
+export const TIPOS_CERTIFICADO_IDIOMA = ["Completion", "Proficiency"];
+
+/**
+ * Gera os 10 niveis padrao da Open English (CEFR A1 a C1) com campo numerico explicito `order`.
+ */
+export function criarNiveisOpenEnglish() {
+  const definicoes = [
+    { order: 1, titulo: "Nível 1 - Básico - A1", classificacao: "Básico", cefr: "A1", tipoCertificado: "Completion" },
+    { order: 2, titulo: "Nível 2 - Básico - A1", classificacao: "Básico", cefr: "A1", tipoCertificado: "Proficiency" },
+    { order: 3, titulo: "Nível 3 - Básico - A2", classificacao: "Básico", cefr: "A2", tipoCertificado: "Completion" },
+    { order: 4, titulo: "Nível 4 - Básico - A2", classificacao: "Básico", cefr: "A2", tipoCertificado: "Proficiency" },
+    { order: 5, titulo: "Nível 5 - Intermediário - B1", classificacao: "Intermediário", cefr: "B1", tipoCertificado: "Completion" },
+    { order: 6, titulo: "Nível 6 - Intermediário - B1", classificacao: "Intermediário", cefr: "B1", tipoCertificado: "Proficiency" },
+    { order: 7, titulo: "Nível 7 - Intermediário - B2", classificacao: "Intermediário", cefr: "B2", tipoCertificado: "Completion" },
+    { order: 8, titulo: "Nível 8 - Intermediário - B2", classificacao: "Intermediário", cefr: "B2", tipoCertificado: "Proficiency" },
+    { order: 9, titulo: "Nível 9 - Avançado - C1", classificacao: "Avançado", cefr: "C1", tipoCertificado: "Completion" },
+    { order: 10, titulo: "Nível 10 - Avançado - C1", classificacao: "Avançado", cefr: "C1", tipoCertificado: "Proficiency" }
+  ];
+
+  return definicoes.map((def) => ({
+    id: gerarId(),
+    order: def.order,
+    titulo: def.titulo,
+    classificacao: def.classificacao,
+    cefr: def.cefr,
+    tipoCertificado: def.tipoCertificado,
+    concluido: false,
+    linkCertificado: null,
+    dataConclusao: "",
+    metas: []
+  }));
+}
+
+/**
+ * Ordena niveis de idioma SEMPRE de forma numerica crescente por `order` (a.order - b.order).
+ * Nunca usa ordenacao alfabetica pelo titulo.
+ */
+export function ordenarNiveisIdioma(niveis) {
+  return (Array.isArray(niveis) ? niveis : [])
+    .map((nivel, idx) => ({
+      ...nivel,
+      id: nivel?.id || gerarId(),
+      order: Number.isFinite(Number(nivel?.order)) ? Number(nivel.order) : idx + 1,
+      titulo: String(nivel?.titulo ?? "").trim(),
+      classificacao: nivel?.classificacao ? String(nivel.classificacao).trim() : "",
+      cefr: nivel?.cefr ? String(nivel.cefr).trim() : "",
+      tipoCertificado: nivel?.tipoCertificado ? String(nivel.tipoCertificado).trim() : "",
+      concluido: Boolean(nivel?.concluido),
+      linkCertificado:
+        typeof nivel?.linkCertificado === "string" && nivel.linkCertificado.trim()
+          ? nivel.linkCertificado.trim()
+          : null,
+      dataConclusao: typeof nivel?.dataConclusao === "string" ? nivel.dataConclusao.trim() : "",
+      metas: (Array.isArray(nivel?.metas) ? nivel.metas : []).map((meta) => ({
+        id: meta?.id || gerarId(),
+        titulo: String(meta?.titulo ?? "").trim(),
+        concluido: Boolean(meta?.concluido)
+      }))
+    }))
+    .sort((a, b) => a.order - b.order);
+}
+
+/**
+ * Calcula o progresso geral de um idioma com base nos niveis e metas internas concluidas.
+ */
+export function calcularProgressoIdioma(idioma) {
+  const niveis = ordenarNiveisIdioma(idioma?.niveis);
+  const totalNiveis = niveis.length;
+  let niveisConcluidos = 0;
+  let totalMetas = 0;
+  let metasConcluidas = 0;
+  let somaFracaoNiveis = 0;
+
+  for (const nivel of niveis) {
+    const metas = nivel.metas;
+    totalMetas += metas.length;
+    const metasFeitasNivel = metas.filter((m) => m.concluido).length;
+    metasConcluidas += metasFeitasNivel;
+
+    if (nivel.concluido) {
+      niveisConcluidos += 1;
+      somaFracaoNiveis += 1;
+    } else if (metas.length > 0) {
+      somaFracaoNiveis += metasFeitasNivel / metas.length;
+    }
+  }
+
+  const percentual =
+    totalNiveis > 0 ? Math.round((somaFracaoNiveis / totalNiveis) * 100) : 0;
+
+  return {
+    percentual,
+    niveisConcluidos,
+    totalNiveis,
+    metasConcluidas,
+    totalMetas
+  };
+}
+
+function clonarNiveisIdioma(niveis) {
+  return ordenarNiveisIdioma(niveis).map((nivel) => ({
+    ...nivel,
+    metas: nivel.metas.map((meta) => ({ ...meta }))
+  }));
+}
+
+export function adicionarNivelIdioma(idioma, { titulo, tipoCertificado = "", classificacao = "", cefr = "" }) {
+  const niveis = clonarNiveisIdioma(idioma?.niveis);
+  const maxOrder = niveis.reduce((max, n) => Math.max(max, Number(n.order) || 0), 0);
+  const novoNivel = {
+    id: gerarId(),
+    order: maxOrder + 1,
+    titulo: String(titulo ?? "").trim(),
+    classificacao: String(classificacao ?? "").trim(),
+    cefr: String(cefr ?? "").trim(),
+    tipoCertificado: String(tipoCertificado ?? "").trim(),
+    concluido: false,
+    linkCertificado: null,
+    dataConclusao: "",
+    metas: []
+  };
+  return ordenarNiveisIdioma([...niveis, novoNivel]);
+}
+
+export function editarNivelIdioma(idioma, nivelId, dados) {
+  const niveis = clonarNiveisIdioma(idioma?.niveis);
+  const alvo = niveis.find((n) => n.id === nivelId);
+  if (!alvo) return niveis;
+
+  if (typeof dados.titulo === "string" && dados.titulo.trim()) {
+    alvo.titulo = dados.titulo.trim();
+  }
+  if (dados.tipoCertificado !== undefined) {
+    alvo.tipoCertificado = String(dados.tipoCertificado ?? "").trim();
+  }
+  if (dados.linkCertificado !== undefined) {
+    alvo.linkCertificado = dados.linkCertificado || null;
+  }
+  if (dados.dataConclusao !== undefined) {
+    alvo.dataConclusao = String(dados.dataConclusao ?? "").trim();
+  }
+
+  return ordenarNiveisIdioma(niveis);
+}
+
+export function excluirNivelIdioma(idioma, nivelId) {
+  return ordenarNiveisIdioma(
+    clonarNiveisIdioma(idioma?.niveis).filter((n) => n.id !== nivelId)
+  );
+}
+
+/**
+ * Alterna manualmente a conclusao de um nivel (se tiver metas internas, propaga para todas).
+ */
+export function alternarNivelIdioma(idioma, nivelId, concluido) {
+  const niveis = clonarNiveisIdioma(idioma?.niveis);
+  const alvo = niveis.find((n) => n.id === nivelId);
+  if (!alvo) return niveis;
+
+  const novoEstado = Boolean(concluido);
+  alvo.concluido = novoEstado;
+  if (alvo.metas.length > 0) {
+    alvo.metas.forEach((m) => {
+      m.concluido = novoEstado;
+    });
+  }
+  return ordenarNiveisIdioma(niveis);
+}
+
+/**
+ * Adiciona uma meta interna ao nivel (reabre o nivel se ele estava concluido).
+ */
+export function adicionarMetaNivel(idioma, nivelId, tituloMeta) {
+  const limpo = String(tituloMeta ?? "").trim();
+  const niveis = clonarNiveisIdioma(idioma?.niveis);
+  if (!limpo) return niveis;
+
+  const alvo = niveis.find((n) => n.id === nivelId);
+  if (!alvo) return niveis;
+
+  alvo.metas.push({
+    id: gerarId(),
+    titulo: limpo,
+    concluido: false
+  });
+  alvo.concluido = false;
+  return ordenarNiveisIdioma(niveis);
+}
+
+/**
+ * Marca ou desmarca uma meta interna do nivel.
+ * Quando todas as metas estiverem concluidas, conclui o nivel automaticamente; desmarcar reabre.
+ */
+export function alternarMetaNivel(idioma, nivelId, metaId, concluido) {
+  const niveis = clonarNiveisIdioma(idioma?.niveis);
+  const alvo = niveis.find((n) => n.id === nivelId);
+  const meta = alvo?.metas.find((m) => m.id === metaId);
+  if (!alvo || !meta) return niveis;
+
+  meta.concluido = Boolean(concluido);
+  if (alvo.metas.length > 0) {
+    alvo.concluido = alvo.metas.every((m) => m.concluido);
+  }
+  return ordenarNiveisIdioma(niveis);
+}
+
+export function editarMetaNivel(idioma, nivelId, metaId, novoTitulo) {
+  const limpo = String(novoTitulo ?? "").trim();
+  const niveis = clonarNiveisIdioma(idioma?.niveis);
+  if (!limpo) return niveis;
+
+  const alvo = niveis.find((n) => n.id === nivelId);
+  const meta = alvo?.metas.find((m) => m.id === metaId);
+  if (meta) {
+    meta.titulo = limpo;
+  }
+  return ordenarNiveisIdioma(niveis);
+}
+
+export function excluirMetaNivel(idioma, nivelId, metaId) {
+  const niveis = clonarNiveisIdioma(idioma?.niveis);
+  const alvo = niveis.find((n) => n.id === nivelId);
+  if (!alvo) return niveis;
+
+  alvo.metas = alvo.metas.filter((m) => m.id !== metaId);
+  if (alvo.metas.length > 0) {
+    alvo.concluido = alvo.metas.every((m) => m.concluido);
+  }
+  return ordenarNiveisIdioma(niveis);
+}
+
+/**
+ * Soma minutos estudados em todos os idiomas.
+ */
+export function somarMinutosTodosIdiomas(logs) {
+  return (Array.isArray(logs) ? logs : [])
+    .filter((log) => log.tipo === "idioma")
+    .reduce((soma, log) => soma + (Number(log.duracaoMinutos) || 0), 0);
+}
+
 /**
  * Normaliza o objeto cronograma garantindo minutosPorDia inteiro >= 0 e diasSemana validos (0..6).
  */

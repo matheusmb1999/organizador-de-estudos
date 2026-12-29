@@ -1,4 +1,4 @@
-// Modais do sistema: Horas, Semestres, Historico/Backup, Cronograma, Finalizar Curso e IA
+// Modais do sistema: Horas, Semestres, Historico, Cronograma, Finalizar Curso, Idiomas e IA
 import {
   DIAS_SEMANA,
   diferencaDiasLocal,
@@ -14,9 +14,9 @@ import {
   ordenarItensEstudo,
   ordenarSemestres,
   somarMinutosPorSemestre,
-  TIPOS_AVALIACAO
+  TIPOS_AVALIACAO,
+  TIPOS_CERTIFICADO_IDIOMA
 } from "./logic.js";
-import { formatarDataHoraBackup } from "./backup.js";
 import { LIMITE_CARACTERES_PLANO } from "./ai.js";
 
 const modalBackdrop = document.getElementById("modal-backdrop");
@@ -73,7 +73,7 @@ export function abrirModalRegistrarHoras({
   itemIdInicial = null,
   onSubmit
 }) {
-  const { studyItems, preferences } = state;
+  const { studyItems, languages = [], preferences } = state;
 
   function obterItensPorTipo(tipo) {
     if (tipo === "faculdade") {
@@ -84,6 +84,11 @@ export function abrirModalRegistrarHoras({
             i.tipo === "faculdade" &&
             (i.semesterId === preferences.activeSemesterId || i.id === itemIdInicial)
         )
+        .sort((a, b) => a.titulo.localeCompare(b.titulo, "pt-BR"));
+    }
+    if (tipo === "idioma") {
+      return languages
+        .map((lang) => ({ id: lang.id, titulo: lang.nome }))
         .sort((a, b) => a.titulo.localeCompare(b.titulo, "pt-BR"));
     }
     return studyItems
@@ -99,12 +104,13 @@ export function abrirModalRegistrarHoras({
           <label for="log-tipo">Tipo</label>
           <select id="log-tipo" name="tipo" class="input-select">
             <option value="faculdade" ${tipoInicial === "faculdade" ? "selected" : ""}>Faculdade</option>
-            <option value="curso" ${tipoInicial === "curso" ? "selected" : ""}>Curso Complementar</option>
+            <option value="curso" ${tipoInicial === "curso" ? "selected" : ""}>Cursos</option>
+            <option value="idioma" ${tipoInicial === "idioma" ? "selected" : ""}>Idiomas</option>
           </select>
         </div>
 
         <div class="form-field">
-          <label for="log-item">Disciplina / Curso</label>
+          <label for="log-item">Disciplina / Curso / Idioma</label>
           <select id="log-item" name="itemId" class="input-select" required></select>
           <small id="log-item-hint" class="text-muted" hidden></small>
         </div>
@@ -151,7 +157,9 @@ export function abrirModalRegistrarHoras({
       hintItem.textContent =
         tipo === "faculdade"
           ? "Crie um semestre ativo e ao menos uma disciplina antes de lançar horas."
-          : "Cadastre ao menos um curso complementar antes de lançar horas.";
+          : tipo === "idioma"
+            ? "Cadastre ao menos um idioma na aba Idiomas antes de lançar horas."
+            : "Cadastre ao menos um curso complementar antes de lançar horas.";
       hintItem.hidden = false;
       return;
     }
@@ -519,22 +527,19 @@ export function abrirModalFinalizarCurso({ curso, onSubmit }) {
 }
 
 /**
- * Modal — Historico Arquivado de Semestres e Backup Local (.json).
+ * Modal — Historico de Semestres Arquivados.
  */
 export function abrirModalHistoricoSemestres({
   state,
   onSelectItem,
   onActivateSemester,
   onRenameSemester,
-  onDeleteSemester,
-  onExportBackup,
-  onSelectBackupFile
+  onDeleteSemester
 }) {
   const { semesters, studyItems, studyLogs, preferences } = state;
   const arquivados = ordenarSemestres(
     semesters.filter((s) => s.id !== preferences.activeSemesterId)
   );
-  const textoUltimoBackup = formatarDataHoraBackup(preferences.ultimoBackupEm);
 
   const listaHtml =
     arquivados.length === 0
@@ -570,13 +575,19 @@ export function abrirModalHistoricoSemestres({
                   </ul>`
                 : `<p class="text-muted text-sm">Nenhuma disciplina cadastrada neste semestre.</p>`;
 
+            const textoPeriodo = sem.dataFim
+              ? `${formatarDataBR(sem.dataInicio)} até ${formatarDataBR(sem.dataFim)}`
+              : sem.dataInicio
+                ? `Início em ${formatarDataBR(sem.dataInicio)}`
+                : "Sem datas";
+
             return `
               <div class="history-card">
                 <div class="history-card-header">
                   <div>
                     <strong>${escapeHtml(sem.nome)}</strong>
                     <div class="text-muted text-sm">
-                      ${formatarDataBR(sem.dataInicio)} até ${formatarDataBR(sem.dataFim)}
+                      ${escapeHtml(textoPeriodo)}
                       &middot; ${formatarMinutos(minutosSem)}
                     </div>
                   </div>
@@ -611,38 +622,9 @@ export function abrirModalHistoricoSemestres({
           .join("");
 
   abrirModal(
-    "Histórico e Backup",
+    "Histórico de Semestres Arquivados",
     `
-      <section class="backup-panel">
-        <div class="backup-panel-header">
-          <h3 class="modal-subtitle">Backup Local (.json)</h3>
-          <p class="text-muted text-sm">
-            Último backup: <strong id="modal-last-backup">${escapeHtml(textoUltimoBackup)}</strong>
-          </p>
-        </div>
-
-        <div class="backup-actions">
-          <button type="button" id="btn-export-backup" class="btn btn-primary btn-sm">
-            Exportar Backup (.json)
-          </button>
-          <button type="button" id="btn-import-backup" class="btn btn-secondary btn-sm">
-            Importar / Restaurar Backup (.json)
-          </button>
-          <input
-            type="file"
-            id="input-import-backup"
-            accept=".json,application/json"
-            hidden
-          >
-        </div>
-
-        <div id="backup-modal-feedback" class="alert" hidden></div>
-      </section>
-
-      <hr class="modal-divider">
-
       <section>
-        <h3 class="modal-subtitle">Semestres Arquivados</h3>
         <div class="history-list">${listaHtml}</div>
       </section>
 
@@ -654,57 +636,6 @@ export function abrirModalHistoricoSemestres({
   );
 
   modalBody.querySelector("[data-close-modal]").addEventListener("click", fecharModal);
-
-  const btnExport = document.getElementById("btn-export-backup");
-  const btnImport = document.getElementById("btn-import-backup");
-  const inputImport = document.getElementById("input-import-backup");
-  const feedbackEl = document.getElementById("backup-modal-feedback");
-  const lastBackupEl = document.getElementById("modal-last-backup");
-
-  function mostrarFeedbackBackup(tipo, mensagem) {
-    feedbackEl.textContent = mensagem;
-    feedbackEl.className = `alert alert-${tipo}`;
-    feedbackEl.hidden = false;
-  }
-
-  btnExport.addEventListener("click", async () => {
-    feedbackEl.hidden = true;
-    btnExport.disabled = true;
-    btnExport.textContent = "Exportando...";
-
-    try {
-      const resultado = await onExportBackup();
-      lastBackupEl.textContent = formatarDataHoraBackup(resultado.ultimoBackupEm);
-      mostrarFeedbackBackup(
-        "success",
-        `Backup "${resultado.nomeArquivo}" baixado (${resultado.totais.semesters} semestres, ${resultado.totais.studyItems} itens de estudo, ${resultado.totais.studyLogs} registros de horas).`
-      );
-    } catch (erro) {
-      mostrarFeedbackBackup("error", erro.message || "Não foi possível exportar o backup.");
-    } finally {
-      btnExport.disabled = false;
-      btnExport.textContent = "Exportar Backup (.json)";
-    }
-  });
-
-  btnImport.addEventListener("click", () => {
-    feedbackEl.hidden = true;
-    inputImport.value = "";
-    inputImport.click();
-  });
-
-  inputImport.addEventListener("change", async () => {
-    const arquivo = inputImport.files?.[0];
-    if (!arquivo) return;
-
-    btnImport.disabled = true;
-    try {
-      await onSelectBackupFile(arquivo);
-    } catch (erro) {
-      mostrarFeedbackBackup("error", erro.message || "Arquivo de backup inválido.");
-      btnImport.disabled = false;
-    }
-  });
 
   modalBody.querySelectorAll("[data-open-archived-item]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -749,6 +680,12 @@ export function abrirModalConfirmarExclusaoSemestre({ semester, qtdDisciplinas, 
         ? "1 disciplina vinculada (e seus temas, módulos e registros de horas)."
         : `${qtdDisciplinas} disciplinas vinculadas (e todos os seus temas, módulos e registros de horas).`;
 
+  const textoPeriodo = semester.dataFim
+    ? `${formatarDataBR(semester.dataInicio)} até ${formatarDataBR(semester.dataFim)}`
+    : semester.dataInicio
+      ? `Início em ${formatarDataBR(semester.dataInicio)}`
+      : "Sem datas";
+
   abrirModal(
     "Excluir Semestre Definitivamente",
     `
@@ -760,7 +697,7 @@ export function abrirModalConfirmarExclusaoSemestre({ semester, qtdDisciplinas, 
 
         <div class="restore-summary">
           <div><strong>Semestre:</strong> ${escapeHtml(semester.nome)}</div>
-          <div><strong>Período:</strong> ${formatarDataBR(semester.dataInicio)} até ${formatarDataBR(semester.dataFim)}</div>
+          <div><strong>Período:</strong> ${escapeHtml(textoPeriodo)}</div>
           <div><strong>Itens que serão removidos:</strong> ${escapeHtml(textoDisciplinas)}</div>
         </div>
 
@@ -797,71 +734,6 @@ export function abrirModalConfirmarExclusaoSemestre({ semester, qtdDisciplinas, 
       btnConfirm.disabled = false;
       btnCancel.disabled = false;
       btnConfirm.textContent = "Excluir definitivamente";
-    }
-  });
-}
-
-/**
- * Modal de confirmacao explicita antes de sobrescrever dados com um backup .json.
- */
-export function abrirModalConfirmarRestauracao({ backupValidado, onConfirm }) {
-  const dataExportacao = backupValidado.exportadoEm
-    ? formatarDataHoraBackup(backupValidado.exportadoEm)
-    : "Não informada";
-
-  abrirModal(
-    "Confirmar Restauração de Backup",
-    `
-      <div class="modal-form">
-        <div class="alert alert-error">
-          <strong>Atenção:</strong> esta ação vai apagar e substituir todos os seus dados atuais
-          (semestres, disciplinas, cursos, progresso e registros de horas) pelos dados do arquivo selecionado.
-        </div>
-
-        <div class="restore-summary">
-          <div><strong>Arquivo:</strong> ${escapeHtml(backupValidado.nomeArquivo)}</div>
-          <div><strong>Exportado em:</strong> ${escapeHtml(dataExportacao)}</div>
-          <div><strong>Conteúdo encontrado:</strong></div>
-          <ul class="restore-summary-list">
-            <li>${backupValidado.resumo.semesters} semestres</li>
-            <li>${backupValidado.resumo.studyItems} disciplinas e cursos</li>
-            <li>${backupValidado.resumo.studyLogs} registros de horas</li>
-          </ul>
-        </div>
-
-        <div id="restore-error" class="alert alert-error" hidden></div>
-
-        <div class="modal-actions">
-          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
-          <button type="button" id="btn-confirm-restore" class="btn btn-danger">
-            Sim, substituir dados atuais
-          </button>
-        </div>
-      </div>
-    `
-  );
-
-  const btnCancel = modalBody.querySelector("[data-close-modal]");
-  const btnConfirm = document.getElementById("btn-confirm-restore");
-  const erroEl = document.getElementById("restore-error");
-
-  btnCancel.addEventListener("click", fecharModal);
-
-  btnConfirm.addEventListener("click", async () => {
-    erroEl.hidden = true;
-    btnConfirm.disabled = true;
-    btnCancel.disabled = true;
-    btnConfirm.textContent = "Restaurando...";
-
-    try {
-      await onConfirm();
-      fecharModal();
-    } catch (erro) {
-      erroEl.textContent = erro.message || "Falha ao restaurar o backup.";
-      erroEl.hidden = false;
-      btnConfirm.disabled = false;
-      btnCancel.disabled = false;
-      btnConfirm.textContent = "Sim, substituir dados atuais";
     }
   });
 }
@@ -2079,4 +1951,229 @@ export function abrirModalSugerirCronogramaIA({
   }
 
   renderizarEtapaConfiguracao();
+}
+
+/**
+ * Modal — Criar ou Editar Idioma (com seletor de estrutura Open English ou Personalizado).
+ */
+export function abrirModalIdioma({ idioma = null, onSubmit }) {
+  const editando = Boolean(idioma);
+
+  const campoEstruturaHtml = editando
+    ? ""
+    : `
+      <div class="form-field">
+        <label for="lang-structure">Estrutura de níveis</label>
+        <select id="lang-structure" name="estrutura" class="input-select">
+          <option value="open_english" selected>Open English (Níveis 1 a 10 - CEFR)</option>
+          <option value="personalizado">Personalizado (começar vazio)</option>
+        </select>
+        <small class="text-muted">
+          O modelo Open English cria automaticamente os Níveis 1 a 10 (A1 a C1) com badges Completion e Proficiency.
+        </small>
+      </div>
+    `;
+
+  abrirModal(
+    editando ? "Editar Idioma" : "Novo Idioma",
+    `
+      <form id="form-language" class="modal-form">
+        <div class="form-field">
+          <label for="lang-name">Idioma</label>
+          <input
+            id="lang-name"
+            name="nome"
+            type="text"
+            class="input-text"
+            value="${escapeHtml(idioma?.nome || "")}"
+            placeholder="Ex.: Inglês, Espanhol, Francês"
+            required
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="lang-platform">Plataforma / Escola (opcional)</label>
+          <input
+            id="lang-platform"
+            name="plataforma"
+            type="text"
+            class="input-text"
+            value="${escapeHtml(idioma?.plataforma || (editando ? "" : "Open English"))}"
+            placeholder="Ex.: Open English, Cambly, Autodidata"
+          >
+        </div>
+
+        ${campoEstruturaHtml}
+
+        <div id="modal-form-error" class="alert alert-error" hidden></div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" id="btn-submit-lang" class="btn btn-primary">
+            ${editando ? "Salvar Alterações" : "Criar Idioma"}
+          </button>
+        </div>
+      </form>
+    `
+  );
+
+  const form = document.getElementById("form-language");
+  const erroEl = document.getElementById("modal-form-error");
+  const btnSubmit = document.getElementById("btn-submit-lang");
+  const selectEstrutura = document.getElementById("lang-structure");
+  const inputPlataforma = document.getElementById("lang-platform");
+
+  if (selectEstrutura && inputPlataforma) {
+    selectEstrutura.addEventListener("change", () => {
+      if (selectEstrutura.value === "personalizado" && inputPlataforma.value === "Open English") {
+        inputPlataforma.value = "";
+      } else if (selectEstrutura.value === "open_english" && !inputPlataforma.value.trim()) {
+        inputPlataforma.value = "Open English";
+      }
+    });
+  }
+
+  form.querySelector("[data-close-modal]").addEventListener("click", fecharModal);
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    erroEl.hidden = true;
+
+    const nome = document.getElementById("lang-name").value.trim();
+    const plataforma = inputPlataforma.value.trim() || null;
+    const estrutura = selectEstrutura ? selectEstrutura.value : idioma?.estrutura || "personalizado";
+
+    if (!nome) {
+      erroEl.textContent = "Informe o nome do idioma.";
+      erroEl.hidden = false;
+      return;
+    }
+
+    btnSubmit.disabled = true;
+    try {
+      await onSubmit({ nome, plataforma, estrutura });
+      fecharModal();
+    } catch (erro) {
+      erroEl.textContent = erro.message || "Não foi possível salvar o idioma.";
+      erroEl.hidden = false;
+      btnSubmit.disabled = false;
+    }
+  });
+}
+
+/**
+ * Modal — Criar ou Editar Nivel de Idioma (titulo, tipo de certificado, link e data de conclusao).
+ */
+export function abrirModalNivelIdioma({ nivel = null, onSubmit }) {
+  const editando = Boolean(nivel);
+  const certAtual = nivel?.tipoCertificado || "";
+
+  const opcoesCert = [
+    `<option value="" ${certAtual === "" ? "selected" : ""}>Sem selo</option>`,
+    ...TIPOS_CERTIFICADO_IDIOMA.map(
+      (tipo) =>
+        `<option value="${tipo}" ${tipo === certAtual ? "selected" : ""}>${tipo}</option>`
+    )
+  ].join("");
+
+  abrirModal(
+    editando ? "Editar Nível" : "Novo Nível",
+    `
+      <form id="form-language-level" class="modal-form">
+        <div class="form-field">
+          <label for="level-title">Título do Nível</label>
+          <input
+            id="level-title"
+            name="titulo"
+            type="text"
+            class="input-text"
+            value="${escapeHtml(nivel?.titulo || "")}"
+            placeholder="Ex.: Nível 1 - Básico - A1"
+            required
+          >
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="level-cert-type">Tipo de Certificado (opcional)</label>
+            <select id="level-cert-type" name="tipoCertificado" class="input-select">
+              ${opcoesCert}
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="level-finish-date">Data de conclusão (opcional)</label>
+            <input
+              id="level-finish-date"
+              name="dataConclusao"
+              type="date"
+              class="input-text"
+              value="${escapeHtml(nivel?.dataConclusao || "")}"
+            >
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="level-cert-link">Link do certificado (opcional)</label>
+          <input
+            id="level-cert-link"
+            name="linkCertificado"
+            type="text"
+            class="input-text"
+            value="${escapeHtml(nivel?.linkCertificado || "")}"
+            placeholder="https://..."
+          >
+        </div>
+
+        <div id="modal-form-error" class="alert alert-error" hidden></div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" id="btn-submit-level" class="btn btn-primary">
+            ${editando ? "Salvar Nível" : "Adicionar Nível"}
+          </button>
+        </div>
+      </form>
+    `
+  );
+
+  const form = document.getElementById("form-language-level");
+  const erroEl = document.getElementById("modal-form-error");
+  const btnSubmit = document.getElementById("btn-submit-level");
+
+  form.querySelector("[data-close-modal]").addEventListener("click", fecharModal);
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    erroEl.hidden = true;
+
+    const titulo = document.getElementById("level-title").value.trim();
+    const tipoCertificado = document.getElementById("level-cert-type").value;
+    const dataConclusao = document.getElementById("level-finish-date").value || "";
+    const linkBruto = document.getElementById("level-cert-link").value;
+
+    if (!titulo) {
+      erroEl.textContent = "Informe um título para o nível.";
+      erroEl.hidden = false;
+      return;
+    }
+
+    let linkCertificado = null;
+    try {
+      linkCertificado = normalizarUrl(linkBruto);
+    } catch (erro) {
+      erroEl.textContent = `Link do certificado inválido: ${erro.message}`;
+      erroEl.hidden = false;
+      return;
+    }
+
+    btnSubmit.disabled = true;
+    try {
+      await onSubmit({ titulo, tipoCertificado, dataConclusao, linkCertificado });
+      fecharModal();
+    } catch (erro) {
+      erroEl.textContent = erro.message || "Não foi possível salvar o nível.";
+      erroEl.hidden = false;
+      btnSubmit.disabled = false;
+    }
+  });
 }
